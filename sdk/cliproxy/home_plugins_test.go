@@ -15,12 +15,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/home"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/homeplugins"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/pluginhost"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executionregistry"
-	sdkpluginstore "github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginstore"
+	"github.com/Anony68/PhoenixProxyAPI/internal/config"
+	"github.com/Anony68/PhoenixProxyAPI/internal/home"
+	"github.com/Anony68/PhoenixProxyAPI/internal/homeplugins"
+	"github.com/Anony68/PhoenixProxyAPI/internal/pluginhost"
+	"github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executionregistry"
+	sdkpluginstore "github.com/Anony68/PhoenixProxyAPI/sdk/pluginstore"
 	"gopkg.in/yaml.v3"
 )
 

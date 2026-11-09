@@ -6,10 +6,10 @@ import (
 	"strings"
 	"time"
 
-	metaauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth/meta"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/browser"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
+	metaauth "github.com/Anony68/PhoenixProxyAPI/internal/auth/meta"
+	"github.com/Anony68/PhoenixProxyAPI/internal/browser"
+	"github.com/Anony68/PhoenixProxyAPI/internal/config"
+	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 	log "github.com/sirupsen/logrus"
 )
 

@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
+	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
 )
 
 func TestResolveCodexWebSearchTargetModelNeverUsesClaudeName(t *testing.T) {

@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	internalregistry "github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
+	"github.com/Anony68/PhoenixProxyAPI/internal/config"
+	internalregistry "github.com/Anony68/PhoenixProxyAPI/internal/registry"
+	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 )
 
 func TestServiceRun_WatcherReloadConcurrentWithStartupModelRegistration_Issue6583(t *testing.T) {

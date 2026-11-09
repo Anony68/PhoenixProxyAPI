@@ -14,8 +14,8 @@ import (
 	"testing"
 
 	"github.com/klauspost/compress/zstd"
-	proxyconfig "github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	sdkaccess "github.com/router-for-me/CLIProxyAPI/v8/sdk/access"
+	proxyconfig "github.com/Anony68/PhoenixProxyAPI/internal/config"
+	sdkaccess "github.com/Anony68/PhoenixProxyAPI/sdk/access"
 )
 
 type countingBodyReader struct {

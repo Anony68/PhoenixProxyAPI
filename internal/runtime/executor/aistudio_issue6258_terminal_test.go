@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	"github.com/gorilla/websocket"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/wsrelay"
-	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
+	"github.com/Anony68/PhoenixProxyAPI/internal/config"
+	"github.com/Anony68/PhoenixProxyAPI/internal/wsrelay"
+	cliproxyauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 )
 
 func TestIssue6258AIStudioCleanStreamEnd(t *testing.T) {

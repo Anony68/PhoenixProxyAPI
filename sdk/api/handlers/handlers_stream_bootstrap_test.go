@@ -13,15 +13,15 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	internalconfig "github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/interfaces"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executionregistry"
-	coreexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-	sdkconfig "github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
+	internalconfig "github.com/Anony68/PhoenixProxyAPI/internal/config"
+	"github.com/Anony68/PhoenixProxyAPI/internal/interfaces"
+	"github.com/Anony68/PhoenixProxyAPI/internal/logging"
+	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
+	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
+	"github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executionregistry"
+	coreexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
+	sdkconfig "github.com/Anony68/PhoenixProxyAPI/sdk/config"
+	"github.com/Anony68/PhoenixProxyAPI/sdk/pluginapi"
 )
 
 type failOnceStreamExecutor struct {

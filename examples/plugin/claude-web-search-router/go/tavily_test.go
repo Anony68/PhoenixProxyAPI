@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
+	"github.com/Anony68/PhoenixProxyAPI/sdk/pluginapi"
 )
 
 func TestTavilyClientSearchMockAPI(t *testing.T) {

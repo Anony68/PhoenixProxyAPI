@@ -4,11 +4,11 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/thinking"
-	_ "github.com/router-for-me/CLIProxyAPI/v8/internal/thinking/provider/claude"
-	_ "github.com/router-for-me/CLIProxyAPI/v8/internal/thinking/provider/codex"
-	_ "github.com/router-for-me/CLIProxyAPI/v8/internal/thinking/provider/openai"
+	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
+	"github.com/Anony68/PhoenixProxyAPI/internal/thinking"
+	_ "github.com/Anony68/PhoenixProxyAPI/internal/thinking/provider/claude"
+	_ "github.com/Anony68/PhoenixProxyAPI/internal/thinking/provider/codex"
+	_ "github.com/Anony68/PhoenixProxyAPI/internal/thinking/provider/openai"
 )
 
 func TestApplyThinkingWithModelInfoMapsCrossFamilyHighIntent(t *testing.T) {

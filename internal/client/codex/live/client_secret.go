@@ -13,7 +13,7 @@ import (
 
 	"github.com/MoeForge/moego/base64"
 	"github.com/gin-gonic/gin"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/clienterror"
+	"github.com/Anony68/PhoenixProxyAPI/internal/clienterror"
 )
 
 const (

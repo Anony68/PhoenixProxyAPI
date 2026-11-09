@@ -15,13 +15,13 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
-	internalcache "github.com/router-for-me/CLIProxyAPI/v8/internal/cache"
-	homekv "github.com/router-for-me/CLIProxyAPI/v8/internal/home"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
-	internalsignature "github.com/router-for-me/CLIProxyAPI/v8/internal/signature"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
-	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/session"
+	internalcache "github.com/Anony68/PhoenixProxyAPI/internal/cache"
+	homekv "github.com/Anony68/PhoenixProxyAPI/internal/home"
+	"github.com/Anony68/PhoenixProxyAPI/internal/runtime/executor/helps"
+	internalsignature "github.com/Anony68/PhoenixProxyAPI/internal/signature"
+	"github.com/Anony68/PhoenixProxyAPI/internal/util"
+	cliproxyexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
+	"github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/session"
 	log "github.com/sirupsen/logrus"
 )
 

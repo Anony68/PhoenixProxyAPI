@@ -5,12 +5,12 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/constant"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/pluginhost"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
+	"github.com/Anony68/PhoenixProxyAPI/internal/constant"
+	"github.com/Anony68/PhoenixProxyAPI/internal/pluginhost"
+	"github.com/Anony68/PhoenixProxyAPI/internal/runtime/executor"
+	"github.com/Anony68/PhoenixProxyAPI/internal/util"
+	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
+	"github.com/Anony68/PhoenixProxyAPI/sdk/config"
 	log "github.com/sirupsen/logrus"
 )
 

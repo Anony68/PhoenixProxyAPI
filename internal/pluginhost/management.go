@@ -9,9 +9,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/htmlsanitize"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginabi"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
+	"github.com/Anony68/PhoenixProxyAPI/internal/htmlsanitize"
+	"github.com/Anony68/PhoenixProxyAPI/sdk/pluginabi"
+	"github.com/Anony68/PhoenixProxyAPI/sdk/pluginapi"
 	log "github.com/sirupsen/logrus"
 )
 

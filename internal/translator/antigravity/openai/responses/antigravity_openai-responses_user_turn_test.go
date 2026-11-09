@@ -7,9 +7,9 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	translatorcommon "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/common"
-	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
+	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
+	translatorcommon "github.com/Anony68/PhoenixProxyAPI/internal/translator/common"
+	sdktranslator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
 )
 
 const (

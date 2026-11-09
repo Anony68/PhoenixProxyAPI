@@ -12,11 +12,11 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/api/handlers"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
-	coreexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-	sdkconfig "github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
+	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
+	"github.com/Anony68/PhoenixProxyAPI/sdk/api/handlers"
+	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
+	coreexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
+	sdkconfig "github.com/Anony68/PhoenixProxyAPI/sdk/config"
 )
 
 const (

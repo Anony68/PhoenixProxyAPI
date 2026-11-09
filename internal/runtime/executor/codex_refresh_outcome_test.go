@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	codexauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth/codex"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
+	codexauth "github.com/Anony68/PhoenixProxyAPI/internal/auth/codex"
+	"github.com/Anony68/PhoenixProxyAPI/internal/config"
+	cliproxyauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 )
 
 func TestCodexUnknownRefreshSurvivesForcedRefreshAndFileAlias(t *testing.T) {

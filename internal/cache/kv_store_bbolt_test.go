@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	homekv "github.com/router-for-me/CLIProxyAPI/v8/internal/home"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/kvstore"
+	"github.com/Anony68/PhoenixProxyAPI/internal/config"
+	homekv "github.com/Anony68/PhoenixProxyAPI/internal/home"
+	"github.com/Anony68/PhoenixProxyAPI/internal/kvstore"
 )
 
 func TestKVStoreBBoltPersistenceAndRouting(t *testing.T) {

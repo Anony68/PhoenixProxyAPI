@@ -5,11 +5,11 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
-	claudeauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth/claude"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/clienterror"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
-	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
+	claudeauth "github.com/Anony68/PhoenixProxyAPI/internal/auth/claude"
+	"github.com/Anony68/PhoenixProxyAPI/internal/clienterror"
+	"github.com/Anony68/PhoenixProxyAPI/internal/runtime/executor/helps"
+	"github.com/Anony68/PhoenixProxyAPI/internal/util"
+	cliproxyauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 )
 
 type claudeDiagnosticsRequestState struct {

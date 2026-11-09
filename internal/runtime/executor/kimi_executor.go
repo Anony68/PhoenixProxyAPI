@@ -14,15 +14,15 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
-	kimiauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth/kimi"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/buildinfo"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/thinking"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
-	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
-	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
+	kimiauth "github.com/Anony68/PhoenixProxyAPI/internal/auth/kimi"
+	"github.com/Anony68/PhoenixProxyAPI/internal/buildinfo"
+	"github.com/Anony68/PhoenixProxyAPI/internal/config"
+	"github.com/Anony68/PhoenixProxyAPI/internal/runtime/executor/helps"
+	"github.com/Anony68/PhoenixProxyAPI/internal/thinking"
+	"github.com/Anony68/PhoenixProxyAPI/internal/util"
+	cliproxyauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
+	cliproxyexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
+	sdktranslator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -1198,8 +1198,8 @@ func applyKimiHeaders(r *http.Request, token string, stream bool) {
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("Authorization", "Bearer "+token)
 	// Identify requests with the current CLIProxyAPI version.
-	r.Header.Set("User-Agent", "CLIProxyAPI/"+buildinfo.Version)
-	r.Header.Set("X-Msh-Platform", "CLIProxyAPI")
+	r.Header.Set("User-Agent", "PhoenixProxy/"+buildinfo.Version)
+	r.Header.Set("X-Msh-Platform", "PhoenixProxy")
 	r.Header.Set("X-Msh-Version", buildinfo.Version)
 	r.Header.Set("X-Msh-Device-Name", getKimiHostname())
 	r.Header.Set("X-Msh-Device-Model", getKimiDeviceModel())

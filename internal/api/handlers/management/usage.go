@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/redisqueue"
+	"github.com/Anony68/PhoenixProxyAPI/internal/redisqueue"
 )
 
 type usageQueueRecord []byte

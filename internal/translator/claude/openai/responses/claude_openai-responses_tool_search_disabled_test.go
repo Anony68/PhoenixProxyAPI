@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
+	sdktranslator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
 )
 
 // The dev golden was produced by running renderToolSearchGolden against the

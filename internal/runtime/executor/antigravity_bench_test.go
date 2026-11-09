@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
-	antigravitygemini "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/antigravity/gemini"
+	"github.com/Anony68/PhoenixProxyAPI/internal/runtime/executor/helps"
+	antigravitygemini "github.com/Anony68/PhoenixProxyAPI/internal/translator/antigravity/gemini"
 )
 
 func buildSynthetic4KAntigravitySSE() ([]byte, []byte) {

@@ -13,11 +13,11 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gorilla/websocket"
-	internalcache "github.com/router-for-me/CLIProxyAPI/v8/internal/cache"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	auth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
-	core "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-	translator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
+	internalcache "github.com/Anony68/PhoenixProxyAPI/internal/cache"
+	"github.com/Anony68/PhoenixProxyAPI/internal/config"
+	auth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
+	core "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
+	translator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
 )
 
 // The server waits for all explicit creates before rejecting one. This makes

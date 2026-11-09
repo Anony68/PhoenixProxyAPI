@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	coreexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
-	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
+	coreexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
+	"github.com/Anony68/PhoenixProxyAPI/sdk/pluginapi"
+	sdktranslator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
 )
 
 func TestExecutorAdapterCountTokensTranslatesAcrossFormats(t *testing.T) {

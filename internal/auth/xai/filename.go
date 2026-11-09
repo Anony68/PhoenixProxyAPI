@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
+	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 )
 
 // CredentialFileName returns the filename used to persist xAI OAuth credentials.

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/homeplugins"
+	"github.com/Anony68/PhoenixProxyAPI/internal/homeplugins"
 )
 
 type recordingPluginStatusClient struct {

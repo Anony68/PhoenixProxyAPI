@@ -5,12 +5,17 @@ import (
 	"path/filepath"
 	"time"
 
+	apimanageraccess "github.com/Anony68/PhoenixProxyAPI/internal/access/apimanager_access"
+	"github.com/Anony68/PhoenixProxyAPI/internal/apimanager"
+	"github.com/Anony68/PhoenixProxyAPI/internal/combo"
+	"github.com/Anony68/PhoenixProxyAPI/internal/config"
+	"github.com/Anony68/PhoenixProxyAPI/internal/logging"
+	"github.com/Anony68/PhoenixProxyAPI/internal/pluginhost"
+	"github.com/Anony68/PhoenixProxyAPI/internal/usage"
+	"github.com/Anony68/PhoenixProxyAPI/sdk/api/handlers"
+	"github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
+	coreusage "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/usage"
 	"github.com/gin-gonic/gin"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/pluginhost"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/api/handlers"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 )
 
 type serverOptionConfig struct {
@@ -27,6 +32,9 @@ type serverOptionConfig struct {
 	pluginHost            *pluginhost.Host
 	configReloadHook      func(context.Context, *config.Config)
 	exampleAPIKeySafeMode bool
+	apiManager            *apimanager.Service
+	apiManagerUsage       *usage.Recorder
+	comboService          *combo.Service
 }
 
 // ServerOption customises HTTP server construction.
@@ -132,5 +140,37 @@ func WithConfigReloadHook(hook func(context.Context, *config.Config)) ServerOpti
 func WithExampleAPIKeySafeMode() ServerOption {
 	return func(cfg *serverOptionConfig) {
 		cfg.exampleAPIKeySafeMode = true
+	}
+}
+
+// WithAPIManagerService attaches the API Manager service for management CRUD and request auth.
+func WithAPIManagerService(svc *apimanager.Service) ServerOption {
+	return func(cfg *serverOptionConfig) {
+		cfg.apiManager = svc
+		if svc == nil {
+			apimanageraccess.Register(nil)
+			apimanageraccess.SetQuota(nil)
+			combo.Register(nil)
+			cfg.comboService = nil
+			return
+		}
+		apimanageraccess.Register(svc)
+		if db := svc.DB(); db != nil {
+			rec, q := usage.New(db)
+			apimanageraccess.SetQuota(q)
+			cfg.apiManagerUsage = rec
+			coreusage.RegisterNamedPlugin("api-manager-usage", usage.NewSink(rec))
+			comboSvc := combo.NewService(combo.NewStore(db), handlers.ComboModelExists)
+			cfg.comboService = comboSvc
+			combo.Register(comboSvc)
+		}
+	}
+}
+
+// WithComboService attaches an explicit combo service (tests / overrides).
+func WithComboService(svc *combo.Service) ServerOption {
+	return func(cfg *serverOptionConfig) {
+		cfg.comboService = svc
+		combo.Register(svc)
 	}
 }

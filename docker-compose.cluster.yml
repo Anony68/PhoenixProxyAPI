@@ -1,6 +1,6 @@
 services:
-  cli-proxy-api:
-    image: ${CLI_PROXY_IMAGE:-eceasy/cli-proxy-api:latest}
+  phoenix-proxy:
+    image: ${PHOENIX_PROXY_IMAGE:-${CLI_PROXY_IMAGE:-eceasy/cli-proxy-api:latest}}
     pull_policy: always
     build:
       context: .
@@ -9,15 +9,15 @@ services:
         VERSION: ${VERSION:-dev}
         COMMIT: ${COMMIT:-none}
         BUILD_DATE: ${BUILD_DATE:-unknown}
-    container_name: cli-proxy-api-cluster
+    container_name: phoenix-proxy-cluster
     environment:
       HOME_JWT: ${HOME_JWT:-}
     ports:
       - "8317:8317"
     volumes:
-      - ${CLI_PROXY_HOME_PATH:-./home}:/root/.cli-proxy-api
-      - ${CLI_PROXY_LOG_PATH:-./logs}:/CLIProxyAPI/logs
-      - ${CLI_PROXY_PLUGIN_PATH:-./plugins}:/CLIProxyAPI/plugins
+      - ${PHOENIX_PROXY_HOME_PATH:-${CLI_PROXY_HOME_PATH:-./home}}:/root/.phoenix-proxy
+      - ${PHOENIX_PROXY_LOG_PATH:-${CLI_PROXY_LOG_PATH:-./logs}}:/PhoenixProxy/logs
+      - ${PHOENIX_PROXY_PLUGIN_PATH:-${CLI_PROXY_PLUGIN_PATH:-./plugins}}:/PhoenixProxy/plugins
     command: >
       sh -eu -c '
         if [ -z "$$HOME_JWT" ]; then
@@ -25,6 +25,6 @@ services:
           exit 1
         fi
 
-        exec ./CLIProxyAPI -home-jwt "$$HOME_JWT"
+        exec ./phoenix-proxy -home-jwt "$$HOME_JWT"
       '
     restart: unless-stopped

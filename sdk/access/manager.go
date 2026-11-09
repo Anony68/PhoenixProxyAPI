@@ -84,5 +84,6 @@ func (m *Manager) Authenticate(ctx context.Context, r *http.Request) (*Result, *
 	if missing {
 		return nil, NewNoCredentialsError()
 	}
-	return nil, NewNoCredentialsError()
+	// Every provider declined (NotHandled): same as an empty provider list.
+	return nil, nil
 }

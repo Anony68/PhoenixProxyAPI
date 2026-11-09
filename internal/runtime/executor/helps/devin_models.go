@@ -3,8 +3,8 @@ package helps
 import (
 	"strings"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/thinking"
+	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
+	"github.com/Anony68/PhoenixProxyAPI/internal/thinking"
 )
 
 // knownDevinSuffixes lists recognized model uid suffixes.

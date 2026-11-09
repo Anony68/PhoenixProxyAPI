@@ -1,4 +1,4 @@
-// Package api provides the HTTP API server implementation for the CLI Proxy API.
+// Package api provides the HTTP API server implementation for the PhoenixProxy.
 // It includes the main server struct, routing setup, middleware for CORS and authentication,
 // and integration with various AI API handlers (OpenAI, Claude, Gemini).
 // The server supports hot-reloading of clients and configuration.
@@ -17,20 +17,20 @@ import (
 	"sync/atomic"
 	"time"
 
+	managementHandlers "github.com/Anony68/PhoenixProxyAPI/internal/api/handlers/management"
+	"github.com/Anony68/PhoenixProxyAPI/internal/api/middleware"
+	codexlive "github.com/Anony68/PhoenixProxyAPI/internal/client/codex/live"
+	"github.com/Anony68/PhoenixProxyAPI/internal/config"
+	"github.com/Anony68/PhoenixProxyAPI/internal/githubauth"
+	"github.com/Anony68/PhoenixProxyAPI/internal/logging"
+	"github.com/Anony68/PhoenixProxyAPI/internal/managementasset"
+	"github.com/Anony68/PhoenixProxyAPI/internal/pluginhost"
+	"github.com/Anony68/PhoenixProxyAPI/internal/redisqueue"
+	sdkaccess "github.com/Anony68/PhoenixProxyAPI/sdk/access"
+	"github.com/Anony68/PhoenixProxyAPI/sdk/api/handlers"
+	"github.com/Anony68/PhoenixProxyAPI/sdk/api/handlers/openai"
+	"github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 	"github.com/gin-gonic/gin"
-	managementHandlers "github.com/router-for-me/CLIProxyAPI/v8/internal/api/handlers/management"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/api/middleware"
-	codexlive "github.com/router-for-me/CLIProxyAPI/v8/internal/client/codex/live"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/githubauth"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/managementasset"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/pluginhost"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/redisqueue"
-	sdkaccess "github.com/router-for-me/CLIProxyAPI/v8/sdk/access"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/api/handlers"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/api/handlers/openai"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/net/http2"
 	"gopkg.in/yaml.v3"
@@ -224,6 +224,15 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *sdk
 	s.mgmt = managementHandlers.NewHandler(cfg, configFilePath, authManager)
 	s.mgmt.SetPluginHost(optionState.pluginHost)
 	s.mgmt.SetConfigReloadHook(optionState.configReloadHook)
+	if optionState.apiManager != nil {
+		s.mgmt.SetAPIManagerService(optionState.apiManager)
+	}
+	if optionState.apiManagerUsage != nil {
+		s.mgmt.SetAPIManagerUsage(optionState.apiManagerUsage)
+	}
+	if optionState.comboService != nil {
+		s.mgmt.SetComboService(optionState.comboService)
+	}
 	if optionState.localPassword != "" {
 		s.mgmt.SetLocalPassword(optionState.localPassword)
 	}

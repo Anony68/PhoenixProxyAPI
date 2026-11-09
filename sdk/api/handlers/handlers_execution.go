@@ -8,13 +8,13 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/clienterror"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/interfaces"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
-	coreexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-	coreusage "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/usage"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
-	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
+	"github.com/Anony68/PhoenixProxyAPI/internal/clienterror"
+	"github.com/Anony68/PhoenixProxyAPI/internal/interfaces"
+	"github.com/Anony68/PhoenixProxyAPI/internal/runtime/executor/helps"
+	coreexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
+	coreusage "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/usage"
+	"github.com/Anony68/PhoenixProxyAPI/sdk/pluginapi"
+	sdktranslator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
 	"golang.org/x/net/context"
 )
 
@@ -46,6 +46,12 @@ func (h *BaseAPIHandler) executeWithAuthManager(ctx context.Context, handlerType
 
 func (h *BaseAPIHandler) executeWithAuthManagerFormats(ctx context.Context, entryProtocol, exitProtocol, modelName string, rawJSON []byte, alt string, allowImageModel bool, execOptions modelExecutionOptions) ([]byte, http.Header, *interfaces.ErrorMessage) {
 	originalRequestedModel := modelName
+	var comboCredential string
+	var comboErr *interfaces.ErrorMessage
+	modelName, rawJSON, comboCredential, comboErr = applyComboResolve(ctx, modelName, rawJSON)
+	if comboErr != nil {
+		return nil, nil, comboErr
+	}
 	// Speech-only models are reachable solely through the speech entry protocol.
 	execOptions.AllowSpeechModel = isModelExecutionSpeechProtocol(entryProtocol)
 	routeDecision := h.applyModelRouter(ctx, entryProtocol, modelName, rawJSON, false, execOptions)
@@ -67,6 +73,9 @@ func (h *BaseAPIHandler) executeWithAuthManagerFormats(ctx context.Context, entr
 	}
 	addCallerScopeMetadata(reqMeta, execOptions.CallerScope)
 	reqMeta[coreexecutor.RequestedModelMetadataKey] = originalRequestedModel
+	if comboCredential != "" {
+		reqMeta[coreexecutor.PinnedAuthMetadataKey] = comboCredential
+	}
 	addAuthSelectionModelMetadata(reqMeta, execOptions.AuthSelectionModel)
 	addModelExecutionSourceMetadata(reqMeta, execOptions.InternalSource)
 	setReasoningEffortMetadata(reqMeta, entryProtocol, normalizedModel, rawJSON)

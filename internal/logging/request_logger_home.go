@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/home"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/interfaces"
+	"github.com/Anony68/PhoenixProxyAPI/internal/home"
+	"github.com/Anony68/PhoenixProxyAPI/internal/interfaces"
 )
 
 type homeRequestLogClient interface {

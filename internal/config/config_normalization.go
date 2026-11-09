@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	sdkpluginstore "github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginstore"
+	sdkpluginstore "github.com/Anony68/PhoenixProxyAPI/sdk/pluginstore"
 	log "github.com/sirupsen/logrus"
 )
 

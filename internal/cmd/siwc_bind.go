@@ -12,11 +12,11 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/google/uuid"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/codex"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/browser"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/misc"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
+	"github.com/Anony68/PhoenixProxyAPI/internal/auth/codex"
+	"github.com/Anony68/PhoenixProxyAPI/internal/browser"
+	"github.com/Anony68/PhoenixProxyAPI/internal/config"
+	"github.com/Anony68/PhoenixProxyAPI/internal/misc"
+	"github.com/Anony68/PhoenixProxyAPI/internal/util"
 	log "github.com/sirupsen/logrus"
 )
 

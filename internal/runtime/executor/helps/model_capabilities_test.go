@@ -6,17 +6,17 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	internalconfig "github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	helps "github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
-	_ "github.com/router-for-me/CLIProxyAPI/v8/internal/thinking/provider/claude"
-	_ "github.com/router-for-me/CLIProxyAPI/v8/internal/thinking/provider/codex"
-	_ "github.com/router-for-me/CLIProxyAPI/v8/internal/thinking/provider/gemini"
-	_ "github.com/router-for-me/CLIProxyAPI/v8/internal/thinking/provider/openai"
-	_ "github.com/router-for-me/CLIProxyAPI/v8/internal/translator"
-	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
-	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
+	internalconfig "github.com/Anony68/PhoenixProxyAPI/internal/config"
+	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
+	helps "github.com/Anony68/PhoenixProxyAPI/internal/runtime/executor/helps"
+	_ "github.com/Anony68/PhoenixProxyAPI/internal/thinking/provider/claude"
+	_ "github.com/Anony68/PhoenixProxyAPI/internal/thinking/provider/codex"
+	_ "github.com/Anony68/PhoenixProxyAPI/internal/thinking/provider/gemini"
+	_ "github.com/Anony68/PhoenixProxyAPI/internal/thinking/provider/openai"
+	_ "github.com/Anony68/PhoenixProxyAPI/internal/translator"
+	cliproxyauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
+	cliproxyexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
+	sdktranslator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
 )
 
 type configuredThinkingExecutor struct {

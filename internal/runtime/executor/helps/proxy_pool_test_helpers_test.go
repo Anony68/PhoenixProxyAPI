@@ -1,8 +1,8 @@
 package helps
 
 import (
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
+	"github.com/Anony68/PhoenixProxyAPI/internal/config"
+	cliproxyauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 )
 
 // Pooling is configured per api-key credential, so tests opt in through the auth

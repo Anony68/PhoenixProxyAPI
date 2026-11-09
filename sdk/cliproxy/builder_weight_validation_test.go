@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	internalconfig "github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	internalconfig "github.com/Anony68/PhoenixProxyAPI/internal/config"
 )
 
 func TestBuilderBuildRejectsInvalidWithConfigCredentialWeight(t *testing.T) {

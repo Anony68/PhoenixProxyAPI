@@ -6,7 +6,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
+	"github.com/Anony68/PhoenixProxyAPI/sdk/pluginapi"
 )
 
 type capabilityRecord struct {

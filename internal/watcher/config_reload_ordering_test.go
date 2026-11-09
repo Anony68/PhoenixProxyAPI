@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 )
 
 func newIssue6631ConfigFile(t *testing.T) (configPath, authDir string) {

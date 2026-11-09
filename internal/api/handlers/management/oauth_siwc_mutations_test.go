@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
+	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 )
 
 func TestSIWCFileMutationRejectsLateExchange(t *testing.T) {

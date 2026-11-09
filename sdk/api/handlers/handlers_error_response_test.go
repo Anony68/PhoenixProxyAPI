@@ -14,13 +14,13 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/clienterror"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/interfaces"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	translatorcommon "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/common"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
-	coreexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-	sdkconfig "github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
+	"github.com/Anony68/PhoenixProxyAPI/internal/clienterror"
+	"github.com/Anony68/PhoenixProxyAPI/internal/interfaces"
+	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
+	translatorcommon "github.com/Anony68/PhoenixProxyAPI/internal/translator/common"
+	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
+	coreexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
+	sdkconfig "github.com/Anony68/PhoenixProxyAPI/sdk/config"
 )
 
 type directResponseTestError struct {

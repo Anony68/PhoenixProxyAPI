@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
+	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
 )
 
 type webSearchGroundingSupport struct {

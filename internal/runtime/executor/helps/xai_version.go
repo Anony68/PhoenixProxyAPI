@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -128,7 +128,7 @@ func FetchXAINPMLatestVersion(ctx context.Context, client *http.Client) (string,
 		return "", fmt.Errorf("create npm registry request: %w", errReq)
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "CLIProxyAPI")
+	req.Header.Set("User-Agent", "PhoenixProxy")
 
 	if client == nil {
 		client = xaiVersionHTTPClient()

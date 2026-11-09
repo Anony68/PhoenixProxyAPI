@@ -4,12 +4,12 @@ import (
 	"context"
 	"testing"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor"
-	responsesclaude "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/claude/openai/responses"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/api/handlers"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
+	"github.com/Anony68/PhoenixProxyAPI/internal/config"
+	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
+	"github.com/Anony68/PhoenixProxyAPI/internal/runtime/executor"
+	responsesclaude "github.com/Anony68/PhoenixProxyAPI/internal/translator/claude/openai/responses"
+	"github.com/Anony68/PhoenixProxyAPI/sdk/api/handlers"
+	"github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 )
 
 // countingToolSearchExecutor records native tool search capability checks.

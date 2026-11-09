@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
-	coreusage "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/usage"
+	"github.com/Anony68/PhoenixProxyAPI/internal/logging"
+	coreusage "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/usage"
 )
 
 const homeResultExecutorType = "home-result"

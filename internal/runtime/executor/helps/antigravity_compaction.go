@@ -14,15 +14,15 @@ import (
 
 	"github.com/MoeForge/moego/base64"
 	"github.com/MoeForge/moego/ojson"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
-	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
+	"github.com/Anony68/PhoenixProxyAPI/internal/util"
+	cliproxyexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
 	log "github.com/sirupsen/logrus"
 )
 
 const (
 	antigravityCompactionCapsulePrefix = "cpa-ag-compact-v1:"
 	antigravityCompactionItemIDPrefix  = "cmp_ag_compact_"
-	fixedCompactionKeySecret           = "CLIProxyAPI"
+	fixedCompactionKeySecret           = "PhoenixProxy"
 )
 
 type antigravityCompactionCapsuleData struct {

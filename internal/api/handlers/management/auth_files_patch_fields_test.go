@@ -15,9 +15,9 @@ import (
 	"testing/synctest"
 
 	"github.com/gin-gonic/gin"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	fileauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/auth"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
+	"github.com/Anony68/PhoenixProxyAPI/internal/config"
+	fileauth "github.com/Anony68/PhoenixProxyAPI/sdk/auth"
+	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 )
 
 func TestSyncAuthFilePriorityAttributeTracksFileSource(t *testing.T) {

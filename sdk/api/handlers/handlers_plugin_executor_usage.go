@@ -1,8 +1,8 @@
 package handlers
 
 import (
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/usage"
+	"github.com/Anony68/PhoenixProxyAPI/internal/runtime/executor/helps"
+	"github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/usage"
 )
 
 func parsePluginExecutorResponseUsage(protocol string, payload []byte) usage.Detail {

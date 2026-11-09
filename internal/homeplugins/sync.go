@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
-	sdkconfig "github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
-	sdkpluginstore "github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginstore"
+	"github.com/Anony68/PhoenixProxyAPI/internal/config"
+	"github.com/Anony68/PhoenixProxyAPI/internal/util"
+	sdkconfig "github.com/Anony68/PhoenixProxyAPI/sdk/config"
+	sdkpluginstore "github.com/Anony68/PhoenixProxyAPI/sdk/pluginstore"
 	"gopkg.in/yaml.v3"
 )
 

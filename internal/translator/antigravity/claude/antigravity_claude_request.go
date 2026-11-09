@@ -10,12 +10,12 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/cache"
-	sigcompat "github.com/router-for-me/CLIProxyAPI/v8/internal/signature"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/thinking"
-	translatorcommon "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/common"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/translator/gemini/common"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
+	"github.com/Anony68/PhoenixProxyAPI/internal/cache"
+	sigcompat "github.com/Anony68/PhoenixProxyAPI/internal/signature"
+	"github.com/Anony68/PhoenixProxyAPI/internal/thinking"
+	translatorcommon "github.com/Anony68/PhoenixProxyAPI/internal/translator/common"
+	"github.com/Anony68/PhoenixProxyAPI/internal/translator/gemini/common"
+	"github.com/Anony68/PhoenixProxyAPI/internal/util"
 	log "github.com/sirupsen/logrus"
 )
 

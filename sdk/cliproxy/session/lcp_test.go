@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
+	sdktranslator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
 )
 
 func TestExtractCanonicalTurnsProtocols(t *testing.T) {

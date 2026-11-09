@@ -8,10 +8,10 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/cache"
-	responsesclaude "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/claude/openai/responses"
-	translatorcommon "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/common"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
+	"github.com/Anony68/PhoenixProxyAPI/internal/cache"
+	responsesclaude "github.com/Anony68/PhoenixProxyAPI/internal/translator/claude/openai/responses"
+	translatorcommon "github.com/Anony68/PhoenixProxyAPI/internal/translator/common"
+	"github.com/Anony68/PhoenixProxyAPI/internal/util"
 	log "github.com/sirupsen/logrus"
 )
 

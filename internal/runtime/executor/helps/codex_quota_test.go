@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	internallogging "github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
+	internallogging "github.com/Anony68/PhoenixProxyAPI/internal/logging"
 )
 
 func TestParseCodexQuotaEventHeadersPreservesActiveLimit(t *testing.T) {

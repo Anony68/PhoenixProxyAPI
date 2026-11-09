@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/cache"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	internalsignature "github.com/router-for-me/CLIProxyAPI/v8/internal/signature"
+	"github.com/Anony68/PhoenixProxyAPI/internal/cache"
+	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
+	internalsignature "github.com/Anony68/PhoenixProxyAPI/internal/signature"
 	log "github.com/sirupsen/logrus"
 	"github.com/sirupsen/logrus/hooks/test"
 	"google.golang.org/protobuf/encoding/protowire"

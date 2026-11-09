@@ -1,14 +1,17 @@
 package access
 
 import (
+	"context"
 	"fmt"
 	"reflect"
 	"sort"
 	"strings"
 
-	configaccess "github.com/router-for-me/CLIProxyAPI/v8/internal/access/config_access"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	sdkaccess "github.com/router-for-me/CLIProxyAPI/v8/sdk/access"
+	apimanageraccess "github.com/Anony68/PhoenixProxyAPI/internal/access/apimanager_access"
+	configaccess "github.com/Anony68/PhoenixProxyAPI/internal/access/config_access"
+	"github.com/Anony68/PhoenixProxyAPI/internal/apimanager"
+	"github.com/Anony68/PhoenixProxyAPI/internal/config"
+	sdkaccess "github.com/Anony68/PhoenixProxyAPI/sdk/access"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -85,7 +88,7 @@ func ApplyAccessProviders(manager *sdkaccess.Manager, oldCfg, newCfg *config.Con
 	}
 
 	existing := manager.Providers()
-	configaccess.Register(&newCfg.SDKConfig)
+	RegisterAccessProviders(&newCfg.SDKConfig, apimanageraccess.Current())
 	providers, added, updated, removed, err := ReconcileProviders(oldCfg, newCfg, existing)
 	if err != nil {
 		log.Errorf("failed to reconcile request auth providers: %v", err)
@@ -102,6 +105,31 @@ func ApplyAccessProviders(manager *sdkaccess.Manager, oldCfg, newCfg *config.Con
 
 	log.Debug("auth providers unchanged after config update")
 	return false, nil
+}
+
+// RegisterAccessProviders registers api-manager before config-api-key so DB keys win.
+// When the API Manager store already has keys, YAML inline keys are suppressed.
+func RegisterAccessProviders(sdkCfg *config.SDKConfig, apiMgr *apimanager.Service) {
+	sdkaccess.UnregisterProvider(apimanageraccess.ProviderType)
+	sdkaccess.UnregisterProvider(sdkaccess.AccessProviderTypeConfigAPIKey)
+
+	suppressYAML := false
+	if apiMgr != nil {
+		apimanageraccess.Register(apiMgr)
+		if n, err := apiMgr.Count(context.Background()); err == nil && n > 0 {
+			suppressYAML = true
+		}
+	}
+
+	if sdkCfg == nil {
+		configaccess.Register(nil)
+		return
+	}
+	cfgCopy := *sdkCfg
+	if suppressYAML {
+		cfgCopy.APIKeys = nil
+	}
+	configaccess.Register(&cfgCopy)
 }
 
 func identifierFromProvider(provider sdkaccess.Provider) string {

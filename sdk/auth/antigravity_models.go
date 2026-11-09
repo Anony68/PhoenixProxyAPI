@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/proxyutil"
+	"github.com/Anony68/PhoenixProxyAPI/sdk/proxyutil"
 	log "github.com/sirupsen/logrus"
 )
 

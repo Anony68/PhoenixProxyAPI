@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/clienterror"
+	"github.com/Anony68/PhoenixProxyAPI/internal/clienterror"
 )
 
 // RefreshAuthFiles triggers active refresh for a single auth file or all auth files.

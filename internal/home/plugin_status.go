@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/homeplugins"
+	"github.com/Anony68/PhoenixProxyAPI/internal/homeplugins"
 )
 
 const pluginStatusReportTimeout = 10 * time.Second

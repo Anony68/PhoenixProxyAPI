@@ -1,4 +1,4 @@
-// Package middleware provides HTTP middleware components for the CLI Proxy API server.
+// Package middleware provides HTTP middleware components for the PhoenixProxy server.
 // This file contains the request logging middleware that captures comprehensive
 // request and response data when enabled through configuration.
 package middleware
@@ -16,8 +16,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/klauspost/compress/zstd"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
+	"github.com/Anony68/PhoenixProxyAPI/internal/logging"
+	"github.com/Anony68/PhoenixProxyAPI/internal/util"
 	log "github.com/sirupsen/logrus"
 )
 

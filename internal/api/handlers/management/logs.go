@@ -19,7 +19,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
+	"github.com/Anony68/PhoenixProxyAPI/internal/logging"
 )
 
 const (

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/codex"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
+	"github.com/Anony68/PhoenixProxyAPI/internal/auth/codex"
+	"github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
 )
 
 type testRefreshEvaluator struct{}

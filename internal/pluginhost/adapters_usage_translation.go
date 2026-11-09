@@ -8,12 +8,12 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/thinking"
-	coreusage "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/usage"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
-	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
+	"github.com/Anony68/PhoenixProxyAPI/internal/logging"
+	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
+	"github.com/Anony68/PhoenixProxyAPI/internal/thinking"
+	coreusage "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/usage"
+	"github.com/Anony68/PhoenixProxyAPI/sdk/pluginapi"
+	sdktranslator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
 	log "github.com/sirupsen/logrus"
 )
 

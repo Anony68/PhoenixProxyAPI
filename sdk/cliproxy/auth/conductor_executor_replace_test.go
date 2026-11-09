@@ -6,9 +6,9 @@ import (
 	"sync"
 	"testing"
 
-	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
+	cliproxyexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
+	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
 )
 
 type replaceAwareExecutor struct {

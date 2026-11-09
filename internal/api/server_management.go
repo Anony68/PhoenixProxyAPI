@@ -6,8 +6,8 @@ import (
 	"os"
 	"strings"
 
+	"github.com/Anony68/PhoenixProxyAPI/internal/managementasset"
 	"github.com/gin-gonic/gin"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/managementasset"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -91,6 +91,21 @@ func (s *Server) registerManagementRoutes() {
 		mgmt.DELETE("/api-keys", s.mgmt.DeleteAPIKeys)
 		mgmt.GET("/api-key-usage", s.mgmt.GetAPIKeyUsage)
 		mgmt.GET("/usage-queue", s.mgmt.GetUsageQueue)
+
+		mgmt.GET("/api-manager/keys", s.mgmt.ListAPIManagerKeys)
+		mgmt.POST("/api-manager/keys", s.mgmt.CreateAPIManagerKey)
+		mgmt.GET("/api-manager/keys/:id", s.mgmt.GetAPIManagerKey)
+		mgmt.PATCH("/api-manager/keys/:id", s.mgmt.PatchAPIManagerKey)
+		mgmt.POST("/api-manager/keys/:id/revoke", s.mgmt.RevokeAPIManagerKey)
+		mgmt.POST("/api-manager/keys/:id/regenerate", s.mgmt.RegenerateAPIManagerKey)
+		mgmt.GET("/api-manager/keys/:id/usage", s.mgmt.GetAPIManagerKeyUsage)
+
+		mgmt.GET("/api-manager/combos", s.mgmt.ListCombos)
+		mgmt.POST("/api-manager/combos", s.mgmt.CreateCombo)
+		mgmt.GET("/api-manager/combos/:id", s.mgmt.GetCombo)
+		mgmt.PUT("/api-manager/combos/:id", s.mgmt.UpdateCombo)
+		mgmt.DELETE("/api-manager/combos/:id", s.mgmt.DeleteCombo)
+		mgmt.POST("/api-manager/combos/:id/dry-run", s.mgmt.DryRunCombo)
 
 		mgmt.GET("/gemini-api-key", s.mgmt.GetGeminiKeys)
 		mgmt.PUT("/gemini-api-key", s.mgmt.PutGeminiKeys)

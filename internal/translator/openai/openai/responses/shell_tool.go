@@ -7,8 +7,8 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
-	translatorcommon "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/common"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
+	translatorcommon "github.com/Anony68/PhoenixProxyAPI/internal/translator/common"
+	"github.com/Anony68/PhoenixProxyAPI/internal/util"
 )
 
 var errInvalidShellAction = errors.New("invalid shell action: expected nonempty commands strings and optional positive integer limits")

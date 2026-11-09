@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
+	"github.com/Anony68/PhoenixProxyAPI/internal/util"
 )
 
 // pausedSearchChunks renders one Claude response: signed thinking, an optional

@@ -17,18 +17,18 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Anony68/PhoenixProxyAPI/internal/client/codex/optimize-multi-agent-v2"
+	"github.com/Anony68/PhoenixProxyAPI/internal/clienterror"
+	. "github.com/Anony68/PhoenixProxyAPI/internal/constant"
+	"github.com/Anony68/PhoenixProxyAPI/internal/httpwire"
+	"github.com/Anony68/PhoenixProxyAPI/internal/interfaces"
+	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
+	translatorcommon "github.com/Anony68/PhoenixProxyAPI/internal/translator/common"
+	sdkaccess "github.com/Anony68/PhoenixProxyAPI/sdk/access"
+	"github.com/Anony68/PhoenixProxyAPI/sdk/api/handlers"
+	"github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/usage"
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/client/codex/optimize-multi-agent-v2"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/clienterror"
-	. "github.com/router-for-me/CLIProxyAPI/v8/internal/constant"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/httpwire"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/interfaces"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	translatorcommon "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/common"
-	sdkaccess "github.com/router-for-me/CLIProxyAPI/v8/sdk/access"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/api/handlers"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/usage"
 )
 
 func writeResponsesSSEChunk(w io.Writer, chunk []byte) error {
@@ -853,7 +853,7 @@ func (h *OpenAIResponsesAPIHandler) Models() []map[string]any {
 func (h *OpenAIResponsesAPIHandler) OpenAIResponsesModels(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"object": "list",
-		"data":   h.Models(),
+		"data":   handlers.AppendEnabledCombosToModels(c.Request.Context(), h.Models()),
 	})
 }
 

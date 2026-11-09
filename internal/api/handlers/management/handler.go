@@ -13,13 +13,16 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Anony68/PhoenixProxyAPI/internal/apimanager"
+	"github.com/Anony68/PhoenixProxyAPI/internal/buildinfo"
+	"github.com/Anony68/PhoenixProxyAPI/internal/combo"
+	"github.com/Anony68/PhoenixProxyAPI/internal/config"
+	"github.com/Anony68/PhoenixProxyAPI/internal/pluginhost"
+	"github.com/Anony68/PhoenixProxyAPI/internal/pluginstore"
+	"github.com/Anony68/PhoenixProxyAPI/internal/usage"
+	sdkAuth "github.com/Anony68/PhoenixProxyAPI/sdk/auth"
+	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 	"github.com/gin-gonic/gin"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/buildinfo"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/pluginhost"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/pluginstore"
-	sdkAuth "github.com/router-for-me/CLIProxyAPI/v8/sdk/auth"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -64,6 +67,9 @@ type Handler struct {
 	siwcOAuthFactory        func(*config.Config) siwcOAuthService
 	siwcCommitMu            sync.Mutex
 	pluginLoginSaveMu       sync.Mutex
+	apiKeys                 *apimanager.Service
+	apiKeyUsage             *usage.Recorder
+	combos                  *combo.Service
 }
 
 type configReloadSnapshot struct {

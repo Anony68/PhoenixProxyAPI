@@ -8,7 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/misc"
+	"github.com/Anony68/PhoenixProxyAPI/internal/misc"
 	log "github.com/sirupsen/logrus"
 )
 

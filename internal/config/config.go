@@ -1,4 +1,4 @@
-// Package config provides configuration management for the CLI Proxy API server.
+// Package config provides configuration management for the PhoenixProxy server.
 // It handles loading and parsing YAML configuration files, and provides structured
 // access to application settings including server port, authentication directory,
 // debug settings, proxy configuration, and API keys.
@@ -56,6 +56,12 @@ type Config struct {
 
 	// AuthDir is the directory where authentication token files are stored.
 	AuthDir string `yaml:"auth-dir" json:"-"`
+
+	// APIManager configures the API Manager / combo / usage database backend.
+	// driver: sqlite (default, file under auth-dir) or postgres.
+	// dsn: required when driver is postgres. Env overrides:
+	// PHOENIX_PROXY_API_MANAGER_DRIVER, PHOENIX_PROXY_API_MANAGER_DSN.
+	APIManager APIManagerConfig `yaml:"api-manager" json:"api-manager"`
 
 	// Debug enables or disables debug-level logging and other debug features.
 	Debug bool `yaml:"debug" json:"debug"`

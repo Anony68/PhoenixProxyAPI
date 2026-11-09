@@ -12,11 +12,11 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gorilla/websocket"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	auth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
-	core "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-	translator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
+	"github.com/Anony68/PhoenixProxyAPI/internal/config"
+	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
+	auth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
+	core "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
+	translator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
 )
 
 func TestCodexDuplexConnectionTimeoutDoesNotCoolHealthyAccount(t *testing.T) {

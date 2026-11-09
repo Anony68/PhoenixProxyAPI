@@ -1,7 +1,7 @@
-module github.com/router-for-me/CLIProxyAPI/v7/examples/plugin/simple/go
+module github.com/Anony68/PhoenixProxyAPI/examples/plugin/simple/go
 
 go 1.26.10
 
-require github.com/router-for-me/CLIProxyAPI/v7 v7.0.0
+require github.com/Anony68/PhoenixProxyAPI v7.0.0
 
-replace github.com/router-for-me/CLIProxyAPI/v7 => ../../../..
+replace github.com/Anony68/PhoenixProxyAPI => ../../../..

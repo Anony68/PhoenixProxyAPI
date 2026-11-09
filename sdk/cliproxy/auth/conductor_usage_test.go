@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-	coreusage "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/usage"
+	cliproxyexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
+	coreusage "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/usage"
 )
 
 func TestContextWithRequestedModelAliasIncludesStream(t *testing.T) {

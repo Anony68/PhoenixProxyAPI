@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	translatorcommon "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/common"
+	"github.com/Anony68/PhoenixProxyAPI/internal/config"
+	translatorcommon "github.com/Anony68/PhoenixProxyAPI/internal/translator/common"
 )
 
 func TestCodexCommentaryPolicyDefaultsAndSnapshots(t *testing.T) {

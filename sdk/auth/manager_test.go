@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	claudeauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth/claude"
-	xaiauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth/xai"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
+	claudeauth "github.com/Anony68/PhoenixProxyAPI/internal/auth/claude"
+	xaiauth "github.com/Anony68/PhoenixProxyAPI/internal/auth/xai"
+	"github.com/Anony68/PhoenixProxyAPI/internal/config"
+	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 )
 
 type dummyAuthenticator struct {

@@ -91,6 +91,30 @@ func (p funcTestProvider) Authenticate(ctx context.Context, r *http.Request) (*R
 	return p.auth(ctx, r)
 }
 
+func TestManagerAuthenticateAllNotHandledIsOpenAccess(t *testing.T) {
+	mgr := NewManager()
+	mgr.SetProviders([]Provider{
+		funcTestProvider{
+			id: "skipper",
+			auth: func(context.Context, *http.Request) (*Result, *AuthError) {
+				return nil, NewNotHandledError()
+			},
+		},
+	})
+
+	req, errReq := http.NewRequest(http.MethodGet, "http://example.test/v1/models", nil)
+	if errReq != nil {
+		t.Fatalf("NewRequest() error = %v", errReq)
+	}
+	res, authErr := mgr.Authenticate(context.Background(), req)
+	if authErr != nil {
+		t.Fatalf("Authenticate() error = %v, want nil", authErr)
+	}
+	if res != nil {
+		t.Fatalf("Authenticate() result = %#v, want nil", res)
+	}
+}
+
 func TestManagerAuthenticateDeniedErrorEndsProviderChainAndPreservesStatus(t *testing.T) {
 	laterCalled := false
 	mgr := NewManager()

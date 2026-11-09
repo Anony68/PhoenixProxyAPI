@@ -3,8 +3,8 @@ package cliproxy
 import (
 	"context"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/watcher"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
+	"github.com/Anony68/PhoenixProxyAPI/internal/watcher"
+	"github.com/Anony68/PhoenixProxyAPI/sdk/config"
 )
 
 // NewFileTokenClientProvider returns the default token-backed client loader.

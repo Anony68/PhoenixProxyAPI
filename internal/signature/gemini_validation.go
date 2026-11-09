@@ -74,7 +74,7 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
+	"github.com/Anony68/PhoenixProxyAPI/internal/util"
 	"google.golang.org/protobuf/encoding/protowire"
 )
 

@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
-	_ "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator/builtin"
+	"github.com/Anony68/PhoenixProxyAPI/sdk/translator"
+	_ "github.com/Anony68/PhoenixProxyAPI/sdk/translator/builtin"
 )
 
 func main() {

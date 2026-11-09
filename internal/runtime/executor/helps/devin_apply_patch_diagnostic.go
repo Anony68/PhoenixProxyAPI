@@ -6,8 +6,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	applypatch "github.com/router-for-me/CLIProxyAPI/v8/internal/client/codex/apply-patch"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
+	applypatch "github.com/Anony68/PhoenixProxyAPI/internal/client/codex/apply-patch"
+	"github.com/Anony68/PhoenixProxyAPI/internal/logging"
 )
 
 const (

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
+	"github.com/Anony68/PhoenixProxyAPI/sdk/pluginapi"
 )
 
 func TestLooksLikeOpenAIResponsesSSE(t *testing.T) {

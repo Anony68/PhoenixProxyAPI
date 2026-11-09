@@ -4,12 +4,12 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/thinking"
-	_ "github.com/router-for-me/CLIProxyAPI/v8/internal/thinking/provider/codex"
-	_ "github.com/router-for-me/CLIProxyAPI/v8/internal/thinking/provider/openai"
-	codexclaude "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/codex/claude"
-	openaiclaude "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/openai/claude"
+	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
+	"github.com/Anony68/PhoenixProxyAPI/internal/thinking"
+	_ "github.com/Anony68/PhoenixProxyAPI/internal/thinking/provider/codex"
+	_ "github.com/Anony68/PhoenixProxyAPI/internal/thinking/provider/openai"
+	codexclaude "github.com/Anony68/PhoenixProxyAPI/internal/translator/codex/claude"
+	openaiclaude "github.com/Anony68/PhoenixProxyAPI/internal/translator/openai/claude"
 )
 
 func TestApplyThinking_ClaudeStandaloneEffort(t *testing.T) {

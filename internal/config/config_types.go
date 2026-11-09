@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	sdkpluginstore "github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginstore"
+	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
+	sdkpluginstore "github.com/Anony68/PhoenixProxyAPI/sdk/pluginstore"
 	"gopkg.in/yaml.v3"
 )
 
@@ -327,7 +327,7 @@ type CodexConfig struct {
 	ResponseSteering bool `yaml:"response-steering" json:"response-steering"`
 	// SignInWithChatGPTIdentifier configures the identifier (agent_name_hint and User-Agent prefix)
 	// for Codex Sign in with ChatGPT (SIWC) OAuth authorization and API requests.
-	// Defaults to "CLIProxyAPI".
+	// Defaults to "PhoenixProxy".
 	SignInWithChatGPTIdentifier string `yaml:"signin-with-chatgpt-identifier,omitempty" json:"signin-with-chatgpt-identifier,omitempty"`
 }
 
@@ -346,7 +346,7 @@ func (c *CodexConfig) RequestCompressionMinBytes() int {
 
 // DefaultSignInWithChatGPTIdentifier is the default identifier (agent_name_hint and User-Agent prefix)
 // used for Codex Sign in with ChatGPT (SIWC) OAuth authorization and API requests.
-const DefaultSignInWithChatGPTIdentifier = "CLIProxyAPI"
+const DefaultSignInWithChatGPTIdentifier = "PhoenixProxy"
 
 // EffectiveSignInWithChatGPTIdentifier returns the configured Sign in with ChatGPT
 // identifier, or DefaultSignInWithChatGPTIdentifier when unset or blank.
@@ -427,6 +427,14 @@ type PprofConfig struct {
 type DiscoveryInterfacesConfig struct {
 	Include []string `yaml:"include" json:"include"`
 	Exclude []string `yaml:"exclude" json:"exclude"`
+}
+
+// APIManagerConfig selects the database backend for API Manager, combos, and usage.
+type APIManagerConfig struct {
+	// Driver is "sqlite" (default) or "postgres".
+	Driver string `yaml:"driver" json:"driver"`
+	// DSN is the Postgres connection string when Driver is postgres.
+	DSN string `yaml:"dsn" json:"dsn"`
 }
 
 // KVStoreConfig holds configuration for the local persistent bbolt KV store.

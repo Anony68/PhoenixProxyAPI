@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/codex"
+	"github.com/Anony68/PhoenixProxyAPI/internal/auth/codex"
 )
 
 func TestObjectRefreshJournalConditionalCreation(t *testing.T) {

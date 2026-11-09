@@ -2,9 +2,9 @@
 package builtin
 
 import (
-	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
+	sdktranslator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
 
-	_ "github.com/router-for-me/CLIProxyAPI/v8/internal/translator"
+	_ "github.com/Anony68/PhoenixProxyAPI/internal/translator"
 )
 
 // Registry exposes the default registry populated with all built-in translators.

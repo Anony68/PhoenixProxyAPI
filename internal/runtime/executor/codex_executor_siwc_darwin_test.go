@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	codexauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth/codex"
+	codexauth "github.com/Anony68/PhoenixProxyAPI/internal/auth/codex"
 )
 
 func TestMain(m *testing.M) {

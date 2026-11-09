@@ -145,6 +145,8 @@ CLIProxyAPI 用户手册： [https://help.router-for.me/](https://help.router-fo
 
 请参见 [MANAGEMENT_API_CN.md](https://help.router-for.me/cn/management/api)
 
+API Manager（密钥、combo、用量）默认用 SQLite，文件位于 `auth-dir/api-manager.db`。可选 Postgres：配置 `api-manager.driver: postgres` 与 `api-manager.dsn`，或环境变量 `PHOENIX_PROXY_API_MANAGER_DRIVER` / `PHOENIX_PROXY_API_MANAGER_DSN`。
+
 ## 使用量统计
 
 自v6.10.0版本以后，CLIProxyAPI及 [CPAMC](https://github.com/router-for-me/Cli-Proxy-API-Management-Center) 项目不再预置数据统计功能，如果有数据统计需求的请使用以下项目：

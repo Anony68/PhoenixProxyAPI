@@ -16,7 +16,7 @@ import (
 	"github.com/go-git/go-git/v6/plumbing/transport"
 	"github.com/go-git/go-git/v6/storage/filesystem"
 	"github.com/go-git/go-git/v6/storage/memory"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/codex"
+	"github.com/Anony68/PhoenixProxyAPI/internal/auth/codex"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -159,7 +159,7 @@ func (s *GitTokenStore) publishRefreshRecord(ctx context.Context, repo *git.Repo
 	if errTree != nil {
 		return errTree
 	}
-	signature := object.Signature{Name: "CLIProxyAPI", Email: "refresh@cliproxyapi.local", When: time.Now()}
+	signature := object.Signature{Name: "PhoenixProxy", Email: "refresh@cliproxyapi.local", When: time.Now()}
 	commit := &object.Commit{Author: signature, Committer: signature, Message: message, TreeHash: treeHash}
 	encoded := repo.Storer.NewEncodedObject()
 	if errEncode := commit.Encode(encoded); errEncode != nil {

@@ -4,7 +4,7 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/thinking"
+	"github.com/Anony68/PhoenixProxyAPI/internal/thinking"
 )
 
 const (

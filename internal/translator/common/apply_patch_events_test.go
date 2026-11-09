@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	applypatch "github.com/router-for-me/CLIProxyAPI/v8/internal/client/codex/apply-patch"
+	applypatch "github.com/Anony68/PhoenixProxyAPI/internal/client/codex/apply-patch"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
+	"github.com/Anony68/PhoenixProxyAPI/internal/util"
 )
 
 func TestApplyPatchCallStateInterleavedCalls(t *testing.T) {

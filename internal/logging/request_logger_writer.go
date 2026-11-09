@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/interfaces"
+	"github.com/Anony68/PhoenixProxyAPI/internal/interfaces"
 	log "github.com/sirupsen/logrus"
 )
 

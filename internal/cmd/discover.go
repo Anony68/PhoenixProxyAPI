@@ -14,7 +14,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/discovery"
+	"github.com/Anony68/PhoenixProxyAPI/internal/discovery"
 	"gopkg.in/yaml.v3"
 )
 

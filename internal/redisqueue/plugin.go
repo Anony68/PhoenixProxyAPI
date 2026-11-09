@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	internallogging "github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
-	coresession "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/session"
-	coreusage "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/usage"
+	internallogging "github.com/Anony68/PhoenixProxyAPI/internal/logging"
+	coresession "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/session"
+	coreusage "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/usage"
 )
 
 func init() {

@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/httpfetch"
+	"github.com/Anony68/PhoenixProxyAPI/internal/httpfetch"
 	log "github.com/sirupsen/logrus"
 )
 
-const userAgent = "CLIProxyAPI"
+const userAgent = "PhoenixProxy"
 const maxPluginStoreRedirects = 10
 
 // HTTPDoer abstracts the HTTP client used to execute requests.

@@ -42,7 +42,8 @@ case "$choice" in
     echo "----------------------------------------"
 
     # Build and start the services with a local-only image tag
-    export CLI_PROXY_IMAGE="cli-proxy-api:local"
+    export PHOENIX_PROXY_IMAGE="phoenix-proxy:local"
+    export CLI_PROXY_IMAGE="${PHOENIX_PROXY_IMAGE}"
 
     echo "Building the Docker image..."
     docker compose build \

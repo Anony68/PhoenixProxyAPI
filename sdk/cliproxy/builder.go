@@ -1,4 +1,4 @@
-// Package cliproxy provides the core service implementation for the CLI Proxy API.
+// Package cliproxy provides the core service implementation for the PhoenixProxy.
 // It includes service lifecycle management, authentication handling, file watching,
 // and integration with various AI service providers through a unified interface.
 package cliproxy
@@ -6,16 +6,18 @@ package cliproxy
 import (
 	"context"
 	"fmt"
+	"strings"
 
-	configaccess "github.com/router-for-me/CLIProxyAPI/v8/internal/access/config_access"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/api"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/pluginhost"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/watcher"
-	sdkaccess "github.com/router-for-me/CLIProxyAPI/v8/sdk/access"
-	sdkAuth "github.com/router-for-me/CLIProxyAPI/v8/sdk/auth"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
+	"github.com/Anony68/PhoenixProxyAPI/internal/access"
+	"github.com/Anony68/PhoenixProxyAPI/internal/api"
+	"github.com/Anony68/PhoenixProxyAPI/internal/apimanager"
+	"github.com/Anony68/PhoenixProxyAPI/internal/pluginhost"
+	"github.com/Anony68/PhoenixProxyAPI/internal/runtime/executor/helps"
+	"github.com/Anony68/PhoenixProxyAPI/internal/watcher"
+	sdkaccess "github.com/Anony68/PhoenixProxyAPI/sdk/access"
+	sdkAuth "github.com/Anony68/PhoenixProxyAPI/sdk/auth"
+	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
+	"github.com/Anony68/PhoenixProxyAPI/sdk/config"
 )
 
 // Builder constructs a Service instance with customizable providers.
@@ -237,7 +239,24 @@ func (b *Builder) Build() (*Service, error) {
 		accessManager = sdkaccess.NewManager()
 	}
 
-	configaccess.Register(&b.cfg.SDKConfig)
+	var apiManagerSvc *apimanager.Service
+	if b.cfg != nil {
+		driver := strings.ToLower(strings.TrimSpace(b.cfg.APIManager.Driver))
+		needAuthDir := driver == "" || driver == "sqlite"
+		if !needAuthDir || strings.TrimSpace(b.cfg.AuthDir) != "" {
+			svc, errOpen := apimanager.Open(context.Background(), apimanager.OpenOptions{
+				AuthDir:  b.cfg.AuthDir,
+				YAMLKeys: b.cfg.APIKeys,
+				Driver:   b.cfg.APIManager.Driver,
+				DSN:      b.cfg.APIManager.DSN,
+			})
+			if errOpen != nil {
+				return nil, fmt.Errorf("cliproxy: open api manager: %w", errOpen)
+			}
+			apiManagerSvc = svc
+		}
+	}
+	access.RegisterAccessProviders(&b.cfg.SDKConfig, apiManagerSvc)
 	pluginHost := b.pluginHost
 	if pluginHost == nil {
 		pluginHost = pluginhost.New()
@@ -305,6 +324,9 @@ func (b *Builder) Build() (*Service, error) {
 			service.reloadConfigFromWatcher()
 		}),
 	)
+	if apiManagerSvc != nil {
+		service.serverOptions = append(service.serverOptions, api.WithAPIManagerService(apiManagerSvc))
+	}
 	return service, nil
 }
 

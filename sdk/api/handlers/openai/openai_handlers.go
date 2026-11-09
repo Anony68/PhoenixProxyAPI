@@ -15,16 +15,16 @@ import (
 	"strings"
 	"sync"
 
+	codexmodels "github.com/Anony68/PhoenixProxyAPI/internal/client/codex/models"
+	"github.com/Anony68/PhoenixProxyAPI/internal/clienterror"
+	. "github.com/Anony68/PhoenixProxyAPI/internal/constant"
+	"github.com/Anony68/PhoenixProxyAPI/internal/interfaces"
+	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
+	responsesconverter "github.com/Anony68/PhoenixProxyAPI/internal/translator/openai/openai/responses"
+	"github.com/Anony68/PhoenixProxyAPI/internal/util"
+	"github.com/Anony68/PhoenixProxyAPI/sdk/api/handlers"
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
-	codexmodels "github.com/router-for-me/CLIProxyAPI/v8/internal/client/codex/models"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/clienterror"
-	. "github.com/router-for-me/CLIProxyAPI/v8/internal/constant"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/interfaces"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	responsesconverter "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/openai/openai/responses"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/api/handlers"
 )
 
 // OpenAIAPIHandler contains the handlers for OpenAI API endpoints.
@@ -80,7 +80,7 @@ func (h *OpenAIAPIHandler) OpenAIModels(c *gin.Context) {
 	}
 
 	// Get all available models
-	allModels := h.Models()
+	allModels := handlers.AppendEnabledCombosToModels(c.Request.Context(), h.Models())
 
 	// Filter to only include the 4 required fields: id, object, created, owned_by
 	filteredModels := make([]map[string]any, len(allModels))
