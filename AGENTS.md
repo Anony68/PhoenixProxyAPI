@@ -4,6 +4,23 @@ Go 1.26+ proxy server providing OpenAI/Gemini/Claude/Codex compatible APIs with 
 
 ## Repository
 - GitHub: https://github.com/router-for-me/CLIProxyAPI
+- This fork is PhoenixProxy: Go module `github.com/Anony68/PhoenixProxyAPI`, binary/docker service `phoenix-proxy`, default auth dir `~/.phoenix-proxy`. It adds an API Manager and Model Combo on top of the CLIProxyAPI base.
+
+## Project docs
+Read `docs/` before rediscovering the codebase. Start with `docs/README.md`; requirements in `docs/SPEC.md` (`REQ-xxx`), features in `docs/FEATURES.md` (`F-xxx`), decisions in `docs/DECISIONS.md` (`DEC-xxx`), layout in `docs/STRUCTURE.md`, architecture in `docs/ARCHITECTURE.md`, product scope in `docs/PRD.md`. Feature-specific docs also exist: `docs/management-api-v8.md`, `docs/sdk-*.md`, `docs/lan-discovery.md`, `docs/codex-refresh-recovery.md`. Keep a doc current in the same change that makes it wrong.
+
+## Management Center (WebUI)
+- Source: `management-center/` (git submodule → `Anony68/PhoenixProxy-Management-Center`, a fork of `router-for-me/Cli-Proxy-API-Management-Center`). Bun + Vite + React 19 + TypeScript.
+- Dev: `cd management-center && bun install && bun run dev`
+- Build single-file panel: `cd management-center && bun run build`, then copy `dist/index.html` → `static/management.html`
+- The proxy serves the panel at `GET /management.html` from `static/management.html`; `static/*` is gitignored, so the file is a runtime artifact (fetched/updated via `internal/managementasset`), not committed.
+- Panel auto-update pulls the `management.html` asset from the fork's GitHub Releases (`panel-github-repository` / `internal/config/config_defaults.go` `DefaultPanelGitHubRepository`). Never let the fallback point at upstream `cpamc.router-for.me`.
+
+## PhoenixProxy additions (gotchas)
+- API Manager (`internal/apimanager/`) and Model Combo (`internal/combo/`) share one SQL DB: SQLite under the auth dir by default, Postgres via config `api-manager.driver: postgres` + `dsn` (`internal/config/config_types.go` `APIManagerConfig`).
+- Only `sdk/cliproxy/builder.go` opens that DB; everything else receives the opened `*apimanager.Service` (`WithAPIManagerService`). Do not open a second connection.
+- Admin CRUD is mounted under the deprecated `/v0/management` base: `/v0/management/api-manager/keys*` and `/v0/management/api-manager/combos*` (`internal/api/server_management.go`). `api-manager` must stay in the v8 config allowed roots (`internal/config/config_v8.go`).
+- API Manager keys act as a proxy access provider + quota source (`internal/access/apimanager_access/`). An empty store must fall back to NoCredentials, not fail auth.
 
 ## Commands
 ```bash

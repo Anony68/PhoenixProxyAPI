@@ -1,0 +1,3 @@
+[submodule "management-center"]
+	path = management-center
+	url = https://github.com/Anony68/PhoenixProxy-Management-Center.git
