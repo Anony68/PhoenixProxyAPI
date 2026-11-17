@@ -10,9 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MoeForge/moego/ojson"
-	"github.com/gin-gonic/gin"
-	"github.com/gorilla/websocket"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	"github.com/Anony68/PhoenixProxyAPI/internal/logging"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
@@ -20,6 +17,9 @@ import (
 	"github.com/Anony68/PhoenixProxyAPI/internal/runtime/executor/helps"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/api/handlers"
 	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
+	"github.com/MoeForge/moego/ojson"
+	"github.com/gin-gonic/gin"
+	"github.com/gorilla/websocket"
 )
 
 // Exercise the actual downstream handler, auth manager and Codex executor.

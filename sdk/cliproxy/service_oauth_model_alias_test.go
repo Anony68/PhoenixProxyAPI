@@ -7,12 +7,12 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/api/handlers"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/api/handlers/gemini"
 	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/config"
+	"github.com/gin-gonic/gin"
 )
 
 func TestApplyOAuthModelAlias_Rename(t *testing.T) {

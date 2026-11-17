@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/clienterror"
 	"github.com/Anony68/PhoenixProxyAPI/internal/interfaces"
 	"github.com/Anony68/PhoenixProxyAPI/internal/logging"
+	"github.com/gin-gonic/gin"
 )
 
 func TestExtractRequestBodyPrefersOverride(t *testing.T) {

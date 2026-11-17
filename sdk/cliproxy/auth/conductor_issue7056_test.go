@@ -7,9 +7,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
 	cliproxyexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
+	"github.com/gin-gonic/gin"
 )
 
 type captureResultHook struct {

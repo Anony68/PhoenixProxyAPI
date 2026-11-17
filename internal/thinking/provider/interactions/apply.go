@@ -4,10 +4,10 @@ package interactions
 import (
 	"strings"
 
-	"github.com/MoeForge/moego/ojson"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
 	"github.com/Anony68/PhoenixProxyAPI/internal/thinking"
 	"github.com/Anony68/PhoenixProxyAPI/internal/util"
+	"github.com/MoeForge/moego/ojson"
 )
 
 // Applier implements thinking.ProviderApplier for the native Interactions API.

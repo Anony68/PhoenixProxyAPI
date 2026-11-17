@@ -19,8 +19,8 @@ import (
 	"testing"
 	"time"
 
-	tls "github.com/refraction-networking/utls"
 	cliproxyauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
+	tls "github.com/refraction-networking/utls"
 )
 
 type utlsClientRoundTripFunc func(*http.Request) (*http.Response, error)

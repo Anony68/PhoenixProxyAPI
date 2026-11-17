@@ -13,7 +13,12 @@ func BuildResponse(availableModels []map[string]any, disableCloaking bool) map[s
 	models := make([]map[string]any, len(availableModels))
 	for i, model := range availableModels {
 		models[i] = cloneModel(model)
-		if id, ok := models[i]["id"].(string); ok && !disableCloaking {
+		id, ok := models[i]["id"].(string)
+		// Model pickers show display_name; keep the real id readable for entries without one (combos).
+		if name, _ := models[i]["display_name"].(string); ok && name == "" {
+			models[i]["display_name"] = id
+		}
+		if ok && !disableCloaking {
 			models[i]["id"] = EnsureClaudeModelIDPrefix(id)
 		}
 	}

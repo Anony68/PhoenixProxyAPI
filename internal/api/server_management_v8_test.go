@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/api/handlers/management"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
+	"github.com/gin-gonic/gin"
 )
 
 func TestManagementV8RoutesShareAccessControl(t *testing.T) {

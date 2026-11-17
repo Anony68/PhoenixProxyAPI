@@ -11,11 +11,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Anony68/PhoenixProxyAPI/internal/auth/claude"
+	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	"github.com/MoeForge/moego/base64"
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
-	"github.com/Anony68/PhoenixProxyAPI/internal/auth/claude"
-	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 )
 
 type claudeAuthorizationProbe struct {

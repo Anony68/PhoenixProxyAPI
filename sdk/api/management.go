@@ -7,10 +7,10 @@ package api
 import (
 	"context"
 
-	"github.com/gin-gonic/gin"
 	internalmanagement "github.com/Anony68/PhoenixProxyAPI/internal/api/handlers/management"
 	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/config"
+	"github.com/gin-gonic/gin"
 )
 
 // Handler re-exports the management handler used by the internal HTTP API.

@@ -3,6 +3,7 @@ package apimanager
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -19,9 +20,11 @@ func TestHashKeyStableAndNotPlaintext(t *testing.T) {
 }
 
 func TestMaskKey(t *testing.T) {
-	got := MaskKey("phx_1234567890abcdef")
-	if !strings.HasPrefix(got, "phx_") || !strings.HasSuffix(got, "cdef") || !strings.Contains(got, "•") {
+	if got := MaskKey("phx_1234567890ab"); got != "phx_1234••••••••" {
 		t.Fatalf("mask = %q", got)
+	}
+	if got := MaskKey("sk-2abcdef123"); got != "sk-2abcd••••••••" {
+		t.Fatalf("imported key mask = %q", got)
 	}
 }
 
@@ -33,7 +36,7 @@ func TestCreateListRevokeRoundTrip(t *testing.T) {
 	if err != nil || plain == "" || k.KeyPrefix == "" {
 		t.Fatalf("create: %v plain=%q", err, plain)
 	}
-	if !strings.HasPrefix(plain, "phx_") {
+	if !strings.HasPrefix(plain, "sk-") {
 		t.Fatalf("plain secret prefix: %q", plain)
 	}
 	list, err := svc.List(ctx)
@@ -100,4 +103,19 @@ func openTestDB(t *testing.T) *sql.DB {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	return db
+}
+
+func TestSecretCanBeCopiedAgain(t *testing.T) {
+	ctx := context.Background()
+	svc := NewService(NewStore(openTestDB(t)), nil)
+	k, err := svc.Import(ctx, "imported", "sk-imported-secret-value")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := svc.Secret(ctx, k.ID); err != nil || got != "sk-imported-secret-value" {
+		t.Fatalf("secret = %q err=%v", got, err)
+	}
+	if _, err := svc.Secret(ctx, "missing"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing key err = %v", err)
+	}
 }

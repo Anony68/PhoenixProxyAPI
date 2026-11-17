@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MoeForge/moego/ojson"
 	"github.com/Anony68/PhoenixProxyAPI/internal/util"
+	"github.com/MoeForge/moego/ojson"
 )
 
 // A known name does not make either missing downstream ID safe to publish.

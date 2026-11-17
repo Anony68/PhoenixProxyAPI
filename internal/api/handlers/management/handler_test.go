@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	"github.com/Anony68/PhoenixProxyAPI/internal/pluginhost"
+	"github.com/gin-gonic/gin"
 )
 
 func TestAuthenticateManagementKey_LocalhostIPBan_BlocksCorrectKeyDuringBan(t *testing.T) {

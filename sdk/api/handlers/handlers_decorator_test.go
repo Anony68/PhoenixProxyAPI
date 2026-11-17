@@ -6,9 +6,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/config"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/httptransport"
+	"github.com/gin-gonic/gin"
 )
 
 type handlerTestTransport struct {

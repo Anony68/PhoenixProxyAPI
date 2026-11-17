@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MoeForge/moego/ojson"
 	translatorapi "github.com/Anony68/PhoenixProxyAPI/internal/translator/translator"
+	"github.com/MoeForge/moego/ojson"
 )
 
 var benchmarkResponseTranslationOutput []byte

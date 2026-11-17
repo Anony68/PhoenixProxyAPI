@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	"github.com/Anony68/PhoenixProxyAPI/internal/httpwire"
+	"github.com/gin-gonic/gin"
 )
 
 func TestResponseCompressionVary(t *testing.T) {

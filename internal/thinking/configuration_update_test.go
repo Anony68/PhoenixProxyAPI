@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/MoeForge/moego/ojson"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
+	"github.com/MoeForge/moego/ojson"
 )
 
 func TestCollapseConfigurationUpdatesBoundaries(t *testing.T) {

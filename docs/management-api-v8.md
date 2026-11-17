@@ -98,6 +98,10 @@ retain the corresponding business operation's fields.
 | `/observability/logs/requests/<id>` | GET | Get a request log. |
 | `/observability/usage/api-keys` | GET | Get API-key usage. |
 | `/observability/usage/queue` | GET | Get queued usage events. |
+| `/observability/usage/analytics` | GET | Aggregate persisted per-request usage (`usage_events`, 30-day retention). Query: `from`, `to` (RFC3339, default last 30 days), `api_key_ids` (comma list), `tz_offset` (minutes east of UTC). Returns `summary`, `daily`, `by_model`, `by_provider`, `by_account`, `by_api_key`, `by_service_tier`, `daily_by_model`, `daily_by_provider`. |
+| `/observability/usage/events` | GET, DELETE | Page persisted request events newest first, or clear them. GET takes the analytics filters plus `model`, `provider`, `auth_id`, `trace_id`, `status` (`ok`/`error`), `before_id`, `limit` (max 500); `facets=1` adds distinct `models`, `providers`, `accounts`. |
+| `/observability/quota/history` | GET, POST | Quota remaining-percent history (`quota_snapshots`, 30-day retention). POST `{snapshots:[{auth_name, provider, label, remaining}]}` (max 1000) stores readings that changed by 0.5 points or more, plus one heartbeat per hour. GET takes `from` (RFC3339, default 7 days) and `auth_names` (comma list). The server also writes here itself: a background poller (every 5 min, first run 30 s after start) fetches Codex, Claude, Kimi, xAI and Antigravity quota, and the UI posts only for other providers. |
+| `/observability/quota/latest` | GET, POST | Poller cache: per credential `windows` (`label`, `remaining`, `reset_at_ms`), `fetched_at_ms`, `error`; plus `providers` and `interval_seconds`. POST runs a poll round first (409 while one is running). Polled providers: codex, claude, kimi, xai, antigravity, cursor, chatgpt-web and gemini-web. Gemini Web has no plan or usage endpoint, so each poll only revalidates the session cookie: a signed-out cookie reports an error and a live one reports no windows. Cursor reads `DashboardService/GetCurrentPeriodUsage` (`Total usage`, `Auto usage`, `API usage` remaining percent, reset at `billingCycleEnd`). xAI accepts the period type as `weekly` or `USAGE_PERIOD_TYPE_WEEKLY`. ChatGPT Web reads `limits_progress` from `POST /backend-api/conversation/init` (`Image generation`, `Deep research`, `File uploads`); these windows carry `remaining_count` (uses left, no total is reported) and `remaining` is 100 while any are left, else 0. When a chat model hits its cap, `model_limits` adds an exhausted `Chat limit: <model>` window until it resets. Each credential also carries `plan` when the provider reports one: Codex and ChatGPT Web from the `chatgpt_plan_type` token claim, Claude from `/api/oauth/profile` (`Max 20x`, `Max 5x`, `Pro`), Cursor from `GetPlanInfo`. Plans are looked up at most every 6 hours. Kimi, xAI and Antigravity report none. The WebUI shows server-only quota for providers without a browser adapter, such as cursor. |
 | `/credentials` | GET, POST, DELETE | List, upload, or delete credential files. |
 | `/credentials/models` | GET | Get credential models. |
 | `/credentials/download` | GET | Download a credential file. |
@@ -106,6 +110,8 @@ retain the corresponding business operation's fields.
 | `/credentials/refresh` | POST | Refresh credentials. |
 | `/credentials/verify` | POST | Run an operator-triggered, account-pinned inference verification using an isolated session and minimal 1-token prompt. |
 | `/oauth/import?provider=vertex` | POST | Import a Vertex service account using a multipart `file` upload. |
+| `/oauth/import?provider=cursor` | POST | Import a Cursor access token (JSON body, see [Cursor](#cursor)). |
+| `/oauth/import?provider=gemini-web` | POST | Import gemini.google.com cookies (JSON body, see [Gemini Web](#gemini-web)). |
 | `/oauth/auth-url?provider=<provider>` | GET, POST | Start built-in or plugin OAuth (supports `name`/`auth_index` for targeted credential recovery and optional `verify` opt-in). |
 | `/oauth/siwc/bind` | POST | Start SIWC binding to an existing file-backed Codex OAuth credential. |
 | `/oauth/siwc/status` | GET | Read local SIWC credential status (`off`, `valid`, or `invalid`). |
@@ -117,12 +123,18 @@ retain the corresponding business operation's fields.
 | `/plugins/store` | GET | List the plugin store (supports optional `?refresh=true` to bypass cached release checks). |
 | `/plugins/store/<id>/install` | POST | Install or update a plugin. |
 | `/plugins/<id>/quota` | GET, POST, DELETE | Read, fetch, or reset plugin quota. |
+| `/api-manager/keys/<id>/secret` | GET | Full key for copying it again (`{"secret": "..."}`, `Cache-Control: no-store`); `404 secret_unavailable` when the key was stored without its secret. List items carry `masked` = first 8 characters of the stored `key_prefix` plus `••••••••`, so imported `sk-` keys show their real start. |
+| `/api-manager/combos` | GET, POST | List or create combos. Each list item includes cumulative `usage` when traffic exists: `requests_ok`, `requests_err`, `tokens_in`, `tokens_out`, `cost_usd`, and up to twenty 10-minute `recent_requests` buckets (`time`, `success`, `failed`). |
+| `/api-manager/combos/<id>` | GET, PUT, DELETE | Read, update, or delete a combo. |
+| `/api-manager/combos/<id>/dry-run` | POST | Resolve a combo without advancing its rotation state. |
+
+Combo usage starts accumulating when this feature is deployed; historical traffic is not backfilled. The stable combo ID preserves usage across combo renames. Inference clients can address a combo as `<name>`, `phoenix/<name>`, or legacy `combo/<name>`; the upstream request is rewritten to the selected member model.
 
 ## OAuth
 
 The login URL is shared by all providers. Set the required `provider` query
 parameter to `claude`, `codex`, `antigravity`, `kimi`, `kimi-ai`, `xai`, `devin`,
-`meta`, or a registered plugin provider ID. For example:
+`cursor`, `chatgpt-web`, `gemini-web`, `meta`, or a registered plugin provider ID. For example:
 
 ```http
 GET /v8/management/oauth/auth-url?provider=codex
@@ -147,8 +159,97 @@ an explicit provider must match that state. Poll until the status is `ok` or
 `error`; `wait` means the login is still pending. Callback acceptance alone does
 not mean credential exchange and persistence have completed.
 
-Import uses `POST /v8/management/oauth/import?provider=vertex`. The `provider`
-query parameter is required; Vertex is currently the supported import provider.
+Import uses `POST /v8/management/oauth/import?provider=<vertex|cursor|gemini-web>`. The
+`provider` query parameter is required.
+
+### Cursor
+
+Cursor login uses Cursor's deep-control PKCE flow (no IDE needed) and runs as a
+device-style poll flow on the shared OAuth routes. There is no callback.
+
+1. `GET` or `POST /v8/management/oauth/auth-url?provider=cursor` returns
+   `{"status":"ok","url":"https://cursor.com/loginDeepControl?...","state":"cursor-<uuid>","flow":"device","expires_in":900}`.
+   Open `url` in a browser. The PKCE verifier stays on the server.
+2. The server polls `https://api2.cursor.sh/auth/poll` every 2 s for up to 15 minutes.
+3. Poll `GET /v8/management/oauth/status?state=<state>`: `{"status":"wait"}` while
+   pending, `{"status":"error","error":"..."}` on failure or expiry, and on success
+   `{"status":"ok","auth_id":"cursor-<email-or-sub>.json","saved":true,"adopted":true,...}`.
+   The credential is saved and registered with the auth manager before `ok`.
+4. Cancel with `DELETE /v8/management/oauth/session?state=<state>` →
+   `{"status":"ok","cancelled":true}`.
+
+Token import (`POST /v8/management/oauth/import?provider=cursor`):
+
+```json
+{"access_token":"<cursorAuth/accessToken>","refresh_token":"<optional cursorAuth/refreshToken>","machine_id":"<optional storage.serviceMachineId>","email":"<optional>"}
+```
+
+`access_token` must be at least 50 characters; a `userId::` prefix is stripped.
+`machine_id` must be hex/UUID when present. Response:
+`{"status":"ok","auth_id":"cursor-<id>.json","auth-file":"<path>","email":"...","expired":"<RFC3339>","refresh":true}`;
+`400 {"error":"..."}` on validation failure. Without a refresh token the credential
+cannot refresh and expires after the JWT `exp` (or 24 h).
+
+### ChatGPT Web
+
+`GET` or `POST /v8/management/oauth/auth-url?provider=chatgpt-web` opens a visible
+Brave/Chrome/Chromium window on the server host with a fresh private profile and returns
+`{"status":"ok","url":"https://chatgpt.com/","state":"chatgpt-web-<uuid>","flow":"device","expires_in":900}`.
+The user signs in inside that window; the browser helper then returns the session tokens and
+every `chatgpt.com` cookie (including `cf_clearance`). The server saves the credential, moves the
+profile to `<auth-dir>/chatgpt-web/browser-profiles/<auth-id>/` and loads the cookies into the
+auth's runtime jar. Poll `/oauth/status?state=` and cancel with `DELETE /oauth/session?state=` as
+for Cursor. The browser runs as a plain process with the real keychain (no Puppeteer or automation flags),
+so sites do not detect automation and the saved login stays readable for later offscreen
+refreshes. Requires Node.js (with global `WebSocket`, Node 22+) and a desktop session on the server host.
+Re-login of an existing credential passes `name=<auth file>` and reuses that credential's profile.
+The helper deletes the profile's saved tab sessions before launch and closes every tab before
+closing the browser, so no tabs pile up. Credentials carry `refresh_interval_seconds: 86400`: the
+auth scheduler renews daily through `/api/auth/session` with the stored session token (keeping the
+ChatGPT session alive), and the access token is renewed 7 days before it expires; the browser is
+used only when both grants fail or a 403 needs fresh Cloudflare cookies.
+A profile inherited from a Puppeteer tool (for example gpt2api's `bot_profile`, linked or copied
+into `browser-profiles/`) must contain an empty `.phoenix-mock-keychain` file: the helper then adds
+`--use-mock-keychain`, because Puppeteer encrypted that profile's cookies with its mock keychain
+and a real-keychain launch would drop the login. Seed such a profile with
+`phoenix-proxy --chatgpt-web-login` after placing it at `browser-profiles/chatgpt-web-login`.
+
+The saved file holds `type: cursor`, `access_token`, `refresh_token`, `machine_id`,
+`email`, `account_id` (JWT `sub`), `expired`, `auth_method` (`deep_control` or
+`imported`), and `last_refresh`. Refresh uses
+`POST https://api2.cursor.sh/auth/exchange_user_api_key` 10 minutes before `expired`.
+Cursor models are listed as `cursor/<id>` (for example `cursor/auto`,
+`cursor/claude-opus-4-8-high`). Each credential fetches Cursor's live catalog
+(`aiserver.v1.AiService/AvailableModels`) on registration and after each token
+refresh; live models are added to the static list, which stays the fallback.
+
+### Gemini Web
+
+`GET` or `POST /v8/management/oauth/auth-url?provider=gemini-web` runs the ChatGPT Web browser
+helper against gemini.google.com and returns
+`{"status":"ok","url":"https://gemini.google.com/app","state":"gemini-web-<uuid>","flow":"device","expires_in":900}`.
+Sign-in completes once `__Secure-1PSID` exists and a gemini.google.com tab has settled; the
+`.google.com` and `gemini.google.com` cookies are saved. Profiles live under
+`<auth-dir>/gemini-web/browser-profiles/<auth-id>/`; `name=<auth file>` re-logs in on that
+credential's profile (any Google account is accepted, since the credential carries no identity).
+Status and cancel use the shared session routes. Requirements match ChatGPT Web (Node.js 22+,
+Brave/Chrome/Chromium, a desktop session on the server host).
+
+Cookie import (`POST /v8/management/oauth/import?provider=gemini-web`):
+
+```json
+{"cookie":"<Cookie header | bare __Secure-1PSID value | JSON export>"}
+```
+
+JSON exports may be `{"name":"value"}`, `{"cookies":{...}}` or `[{"name":..,"value":..}]`.
+Cookie attributes and empty values are dropped. Response:
+`{"status":"ok","auth_id":"gemini-web-<hash>.json","auth-file":"<path>"}`; `400 {"error":"..."}`
+when `__Secure-1PSID` is missing. No network call is made; the first request validates the
+cookies (a signed-out session returns 401). The file holds `type: gemini-web`, `cookie`, `auth_method` (`import` or `browser`),
+optional `user_agent`, and `last_refresh`. The executor drops the fast-rotating cookies
+(`__Secure-1PSIDTS` and the like) before each request, so no cookie rotation runs; the stored
+cookie is replaced only by a re-import or browser re-login. The request reads the xsrf token from
+the `/app` page (`thykhd`, legacy `SNlM0e`) and posts `StreamGenerate`.
 
 ### Sign in with ChatGPT (SIWC) binding
 

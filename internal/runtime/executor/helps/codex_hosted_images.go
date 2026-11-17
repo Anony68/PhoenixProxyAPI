@@ -4,11 +4,11 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/MoeForge/moego/ojson"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
 	"github.com/Anony68/PhoenixProxyAPI/internal/thinking"
 	cliproxyauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
+	"github.com/MoeForge/moego/ojson"
 )
 
 // CodexModelUsesResponsesLite identifies models whose native Codex route uses Responses Lite.

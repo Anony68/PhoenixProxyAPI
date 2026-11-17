@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MoeForge/moego/base64"
-	"github.com/MoeForge/moego/ojson"
 	sigcompat "github.com/Anony68/PhoenixProxyAPI/internal/signature"
 	translatorcommon "github.com/Anony68/PhoenixProxyAPI/internal/translator/common"
 	"github.com/Anony68/PhoenixProxyAPI/internal/util"
+	"github.com/MoeForge/moego/base64"
+	"github.com/MoeForge/moego/ojson"
 )
 
 var (

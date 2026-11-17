@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MoeForge/moego/ojson"
 	"github.com/Anony68/PhoenixProxyAPI/internal/runtime/executor/helps"
 	cliproxyexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
+	"github.com/MoeForge/moego/ojson"
 )
 
 func TestClaudeOAuthToolAliasRestoresContinuationWithoutDeclarations(t *testing.T) {

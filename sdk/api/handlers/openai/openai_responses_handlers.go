@@ -853,7 +853,7 @@ func (h *OpenAIResponsesAPIHandler) Models() []map[string]any {
 func (h *OpenAIResponsesAPIHandler) OpenAIResponsesModels(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"object": "list",
-		"data":   handlers.AppendEnabledCombosToModels(c.Request.Context(), h.Models()),
+		"data":   handlers.ModelsForRequest(c.Request.Context(), h.Models()),
 	})
 }
 
@@ -963,6 +963,7 @@ func (h *OpenAIResponsesAPIHandler) Responses(c *gin.Context) {
 	}
 
 	rawJSON = h.prepareCodexRequestPayload(c, rawJSON)
+	c.Request = c.Request.WithContext(handlers.WithOriginalRequest(c.Request.Context(), rawJSON))
 
 	// Check if the client requested a streaming response.
 	streamResult := ojson.GetBytesNoCopy(rawJSON, "stream")

@@ -13,13 +13,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fsnotify/fsnotify"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	"github.com/Anony68/PhoenixProxyAPI/internal/redisqueue"
 	"github.com/Anony68/PhoenixProxyAPI/internal/watcher/diff"
 	"github.com/Anony68/PhoenixProxyAPI/internal/watcher/synthesizer"
 	sdkAuth "github.com/Anony68/PhoenixProxyAPI/sdk/auth"
 	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
+	"github.com/fsnotify/fsnotify"
 	"gopkg.in/yaml.v3"
 )
 

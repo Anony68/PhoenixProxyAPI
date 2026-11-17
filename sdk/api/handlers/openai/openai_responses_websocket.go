@@ -15,10 +15,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/MoeForge/moego/ojson"
-	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
-	"github.com/gorilla/websocket"
 	"github.com/Anony68/PhoenixProxyAPI/internal/interfaces"
 	"github.com/Anony68/PhoenixProxyAPI/internal/logging"
 	"github.com/Anony68/PhoenixProxyAPI/internal/util"
@@ -26,6 +22,10 @@ import (
 	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 	cliproxyexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/usage"
+	"github.com/MoeForge/moego/ojson"
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	"github.com/gorilla/websocket"
 	log "github.com/sirupsen/logrus"
 )
 

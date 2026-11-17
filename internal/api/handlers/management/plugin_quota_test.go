@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	"github.com/Anony68/PhoenixProxyAPI/internal/pluginhost"
 	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/pluginapi"
+	"github.com/gin-gonic/gin"
 )
 
 type mockQuotaProvider struct {

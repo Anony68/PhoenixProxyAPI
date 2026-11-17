@@ -8,9 +8,9 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	"github.com/MoeForge/moego/ojson"
 	"github.com/google/uuid"
-	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 )
 
 const (

@@ -5,9 +5,9 @@ import (
 	"github.com/MoeForge/moego/base64"
 	"strings"
 
-	"github.com/MoeForge/moego/ojson"
 	sigcompat "github.com/Anony68/PhoenixProxyAPI/internal/signature"
 	"github.com/Anony68/PhoenixProxyAPI/internal/util"
+	"github.com/MoeForge/moego/ojson"
 )
 
 const (

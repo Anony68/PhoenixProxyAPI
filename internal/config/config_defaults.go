@@ -1,7 +1,7 @@
 package config
 
 const (
-	DefaultPanelGitHubRepository = "https://github.com/router-for-me/Cli-Proxy-API-Management-Center"
+	DefaultPanelGitHubRepository = "https://github.com/Anony68/PhoenixProxy-Management-Center"
 	DefaultPprofAddr             = "127.0.0.1:8316"
 	DefaultAuthDir               = "~/.phoenix-proxy"
 	DefaultDiscoveryServiceType  = "_ai-gateway._tcp"

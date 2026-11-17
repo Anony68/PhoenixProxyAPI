@@ -3,8 +3,10 @@ package management
 import (
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/Anony68/PhoenixProxyAPI/internal/combo"
+	"github.com/Anony68/PhoenixProxyAPI/internal/usage"
 	"github.com/gin-gonic/gin"
 )
 
@@ -37,9 +39,34 @@ func (h *Handler) ListCombos(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
+	var usageTotals map[string]usage.ComboUsageStats
+	var recentRequests map[string][]usage.ComboRecentRequest
+	if recorder := h.apiManagerUsage(); recorder != nil {
+		var errUsage error
+		usageTotals, errUsage = recorder.ComboTotals(c.Request.Context())
+		if errUsage != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": errUsage.Error()})
+			return
+		}
+		since := time.Now().UTC().Add(-200 * time.Minute)
+		recentRequests, errUsage = recorder.ComboRecentRequests(c.Request.Context(), since)
+		if errUsage != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": errUsage.Error()})
+			return
+		}
+	}
 	out := make([]gin.H, 0, len(list))
 	for _, item := range list {
-		out = append(out, comboResponse(item, nil))
+		response := comboResponse(item, nil)
+		if stats, ok := usageTotals[item.ID]; ok {
+			recent := recentRequests[item.ID]
+			if len(recent) > 20 {
+				recent = recent[len(recent)-20:]
+			}
+			stats.RecentRequests = recent
+			response["usage"] = stats
+		}
+		out = append(out, response)
 	}
 	c.JSON(http.StatusOK, gin.H{"combos": out})
 }

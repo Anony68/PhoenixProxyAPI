@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MoeForge/moego/ojson"
 	sdktranslator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
+	"github.com/MoeForge/moego/ojson"
 )
 
 // The dev golden was produced by running renderToolSearchGolden against the

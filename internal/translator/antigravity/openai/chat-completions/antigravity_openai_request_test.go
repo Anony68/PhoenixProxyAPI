@@ -4,9 +4,9 @@ import (
 	"regexp"
 	"testing"
 
-	"github.com/MoeForge/moego/ojson"
 	"github.com/Anony68/PhoenixProxyAPI/internal/signature"
 	"github.com/Anony68/PhoenixProxyAPI/internal/util"
+	"github.com/MoeForge/moego/ojson"
 )
 
 func TestConvertOpenAIRequestToAntigravitySkipsEmptyTextPartsWithoutNulls(t *testing.T) {

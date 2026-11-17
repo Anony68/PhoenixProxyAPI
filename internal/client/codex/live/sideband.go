@@ -12,8 +12,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gin-gonic/gin"
-	"github.com/gorilla/websocket"
 	"github.com/Anony68/PhoenixProxyAPI/internal/clienterror"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	"github.com/Anony68/PhoenixProxyAPI/internal/logging"
@@ -22,6 +20,8 @@ import (
 	"github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 	coreexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/proxyutil"
+	"github.com/gin-gonic/gin"
+	"github.com/gorilla/websocket"
 	log "github.com/sirupsen/logrus"
 	xproxy "golang.org/x/net/proxy"
 )

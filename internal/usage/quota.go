@@ -27,6 +27,9 @@ func (q *Quota) Allow(ctx context.Context, key apimanager.Key, now time.Time, cl
 	if err := checkSchedule(key.AccessSchedule, now); err != nil {
 		return err
 	}
+	if err := q.enforceDeviceLimit(ctx, key, now, clientIP); err != nil {
+		return err
+	}
 	if key.MaxRequestsPerMinute != nil && *key.MaxRequestsPerMinute > 0 {
 		n, err := q.requestCount(ctx, key.ID, BucketMinute, minuteStart(now))
 		if err != nil {
@@ -67,6 +70,66 @@ func (q *Quota) Allow(ctx context.Context, key apimanager.Key, now time.Time, cl
 		}
 	}
 	return nil
+}
+
+// enforceDeviceLimit caps the number of distinct client IPs (devices) that may
+// use a key. A known IP is always allowed and its last_seen is refreshed; a new
+// IP is admitted only while the distinct-device count is below the limit.
+func (q *Quota) enforceDeviceLimit(ctx context.Context, key apimanager.Key, now time.Time, clientIP string) error {
+	if key.MaxDevices == nil || *key.MaxDevices <= 0 {
+		return nil
+	}
+	ip := strings.TrimSpace(clientIP)
+	if ip == "" {
+		return nil
+	}
+	nowStr := now.Format(time.RFC3339Nano)
+
+	var seen int
+	err := q.db.QueryRowContext(ctx, postgres.Q(q.db, `
+SELECT COUNT(1) FROM api_key_devices WHERE key_id = ? AND ip = ?
+`), key.ID, ip).Scan(&seen)
+	if err != nil {
+		return fmt.Errorf("read device: %w", err)
+	}
+	if seen > 0 {
+		if _, err := q.db.ExecContext(ctx, postgres.Q(q.db, `
+UPDATE api_key_devices SET last_seen = ? WHERE key_id = ? AND ip = ?
+`), nowStr, key.ID, ip); err != nil {
+			return fmt.Errorf("touch device: %w", err)
+		}
+		return nil
+	}
+
+	var count int
+	if err := q.db.QueryRowContext(ctx, postgres.Q(q.db, `
+SELECT COUNT(1) FROM api_key_devices WHERE key_id = ?
+`), key.ID).Scan(&count); err != nil {
+		return fmt.Errorf("count devices: %w", err)
+	}
+	if count >= *key.MaxDevices {
+		return ErrDeviceLimit
+	}
+	if _, err := q.db.ExecContext(ctx, postgres.Q(q.db, `
+INSERT INTO api_key_devices (key_id, ip, first_seen, last_seen) VALUES (?, ?, ?, ?)
+`), key.ID, ip, nowStr, nowStr); err != nil {
+		return fmt.Errorf("record device: %w", err)
+	}
+	return nil
+}
+
+// DeviceCount returns the number of distinct devices (client IPs) recorded for a key.
+func (q *Quota) DeviceCount(ctx context.Context, keyID string) (int, error) {
+	if q == nil || q.db == nil {
+		return 0, fmt.Errorf("usage quota unavailable")
+	}
+	var count int
+	if err := q.db.QueryRowContext(ctx, postgres.Q(q.db, `
+SELECT COUNT(1) FROM api_key_devices WHERE key_id = ?
+`), keyID).Scan(&count); err != nil {
+		return 0, fmt.Errorf("count devices: %w", err)
+	}
+	return count, nil
 }
 
 func (q *Quota) requestCount(ctx context.Context, keyID, bucket string, windowStart time.Time) (int64, error) {

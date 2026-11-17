@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/MoeForge/moego/ojson"
 	applypatch "github.com/Anony68/PhoenixProxyAPI/internal/client/codex/apply-patch"
 	"github.com/Anony68/PhoenixProxyAPI/internal/util"
+	"github.com/MoeForge/moego/ojson"
 )
 
 // NormalizeApplyPatchResponsesRequest adapts declarations and explicit custom patch history.

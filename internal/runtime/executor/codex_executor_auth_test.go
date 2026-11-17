@@ -15,13 +15,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gorilla/websocket"
 	codexauth "github.com/Anony68/PhoenixProxyAPI/internal/auth/codex"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	fileauth "github.com/Anony68/PhoenixProxyAPI/sdk/auth"
 	cliproxyauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 	cliproxyexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
 	sdktranslator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
+	"github.com/gorilla/websocket"
 )
 
 func makeTestCodexRefreshJWT(planType, accountID string) string {

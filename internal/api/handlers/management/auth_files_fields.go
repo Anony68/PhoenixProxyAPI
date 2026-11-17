@@ -14,7 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	claudeauth "github.com/Anony68/PhoenixProxyAPI/internal/auth/claude"
 	"github.com/Anony68/PhoenixProxyAPI/internal/auth/codex"
 	xaiauth "github.com/Anony68/PhoenixProxyAPI/internal/auth/xai"
@@ -23,6 +22,7 @@ import (
 	"github.com/Anony68/PhoenixProxyAPI/internal/watcher/synthesizer"
 	sdkAuth "github.com/Anony68/PhoenixProxyAPI/sdk/auth"
 	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
+	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -674,6 +674,9 @@ func syncAuthFileMetadataFields(auth *coreauth.Auth, touchedRoots map[string]str
 	if _, ok := touchedRoots["note"]; ok {
 		syncAuthFileNoteAttribute(auth)
 	}
+	if _, ok := touchedRoots["label"]; ok {
+		syncAuthFileLabel(auth)
+	}
 	if _, ok := touchedRoots["websockets"]; ok {
 		syncAuthFileWebsocketsAttribute(auth)
 	}
@@ -789,6 +792,17 @@ func authFileIntValue(value any) (int, bool) {
 		}
 	}
 	return 0, false
+}
+
+// syncAuthFileLabel mirrors the file store's label fallback: label, then email, then project_id.
+func syncAuthFileLabel(auth *coreauth.Auth) {
+	auth.Label = ""
+	for _, key := range []string{"label", "email", "project_id"} {
+		if v, ok := auth.Metadata[key].(string); ok && strings.TrimSpace(v) != "" {
+			auth.Label = strings.TrimSpace(v)
+			return
+		}
+	}
 }
 
 func syncAuthFileNoteAttribute(auth *coreauth.Auth) {

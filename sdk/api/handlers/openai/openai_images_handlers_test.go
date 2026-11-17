@@ -15,8 +15,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MoeForge/moego/ojson"
-	"github.com/gin-gonic/gin"
 	internalconfig "github.com/Anony68/PhoenixProxyAPI/internal/config"
 	"github.com/Anony68/PhoenixProxyAPI/internal/interfaces"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
@@ -25,6 +23,8 @@ import (
 	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 	coreexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
 	sdkconfig "github.com/Anony68/PhoenixProxyAPI/sdk/config"
+	"github.com/MoeForge/moego/ojson"
+	"github.com/gin-gonic/gin"
 )
 
 func performImagesEndpointRequest(t *testing.T, endpointPath string, contentType string, body io.Reader, handler gin.HandlerFunc) *httptest.ResponseRecorder {

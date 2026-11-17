@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MoeForge/moego/ojson"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/pluginapi"
+	"github.com/MoeForge/moego/ojson"
 )
 
 func (h *Host) hostConfigSummaryLocked() pluginapi.HostConfigSummary {

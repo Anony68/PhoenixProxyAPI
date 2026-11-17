@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MoeForge/moego/ojson"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
+	"github.com/MoeForge/moego/ojson"
 )
 
 func TestNormalizeOpenAIToolResultsTextOnlyRelayedImages(t *testing.T) {

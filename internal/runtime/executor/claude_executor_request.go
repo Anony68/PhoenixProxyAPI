@@ -11,8 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MoeForge/moego/ojson"
-	"github.com/google/uuid"
 	claudeauth "github.com/Anony68/PhoenixProxyAPI/internal/auth/claude"
 	"github.com/Anony68/PhoenixProxyAPI/internal/buildinfo"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
@@ -22,6 +20,8 @@ import (
 	cliproxyauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 	cliproxyexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/session"
+	"github.com/MoeForge/moego/ojson"
+	"github.com/google/uuid"
 	log "github.com/sirupsen/logrus"
 
 	"github.com/gin-gonic/gin"

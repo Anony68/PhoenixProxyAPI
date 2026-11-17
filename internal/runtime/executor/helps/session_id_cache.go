@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/google/uuid"
 	homekv "github.com/Anony68/PhoenixProxyAPI/internal/home"
+	"github.com/google/uuid"
 )
 
 type sessionIDCacheEntry struct {

@@ -3,11 +3,11 @@ package thinking_test
 import (
 	"testing"
 
-	"github.com/MoeForge/moego/ojson"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
 	"github.com/Anony68/PhoenixProxyAPI/internal/thinking"
 	_ "github.com/Anony68/PhoenixProxyAPI/internal/thinking/provider/claude"
 	_ "github.com/Anony68/PhoenixProxyAPI/internal/thinking/provider/kimi"
+	"github.com/MoeForge/moego/ojson"
 )
 
 // TestKimiK28ClaudeMessagesMaxPreservesMax verifies that K2.8 models preserve effort=max

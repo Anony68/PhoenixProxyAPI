@@ -7,8 +7,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/MoeForge/moego/ojson"
 	applypatch "github.com/Anony68/PhoenixProxyAPI/internal/client/codex/apply-patch"
+	"github.com/MoeForge/moego/ojson"
 )
 
 // ResponsesToolIdentity represents the resolved identity of a tool in OpenAI Responses format.

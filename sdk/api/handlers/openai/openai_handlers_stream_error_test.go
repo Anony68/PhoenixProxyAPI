@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/api/handlers"
 	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 	coreexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
 	sdkconfig "github.com/Anony68/PhoenixProxyAPI/sdk/config"
+	"github.com/gin-gonic/gin"
 )
 
 const (

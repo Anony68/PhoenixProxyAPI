@@ -12,12 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/api/handlers"
 	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 	coreexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
 	sdkconfig "github.com/Anony68/PhoenixProxyAPI/sdk/config"
+	"github.com/gin-gonic/gin"
 )
 
 const reproOAuthMessage = `token refresh failed with status 401: {"error":{"message":"Refresh credential has already been consumed; sign in again.","type":"invalid_request_error","code":"refresh_token_reused"}}`

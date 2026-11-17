@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	"github.com/pion/sdp/v3"
 	"github.com/pion/stun/v3"
 	"github.com/pion/webrtc/v4"
-	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 )
 
 type recordedProxyDial struct {

@@ -12,10 +12,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/MoeForge/moego/ojson"
 	applypatch "github.com/Anony68/PhoenixProxyAPI/internal/client/codex/apply-patch"
 	translatorcommon "github.com/Anony68/PhoenixProxyAPI/internal/translator/common"
 	"github.com/Anony68/PhoenixProxyAPI/internal/util"
+	"github.com/MoeForge/moego/ojson"
 )
 
 // ConvertOpenAIRequestToCodex converts an OpenAI Chat Completions request JSON

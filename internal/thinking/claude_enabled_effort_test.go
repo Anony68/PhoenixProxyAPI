@@ -3,11 +3,11 @@ package thinking_test
 import (
 	"testing"
 
-	"github.com/MoeForge/moego/ojson"
 	"github.com/Anony68/PhoenixProxyAPI/internal/thinking"
 	_ "github.com/Anony68/PhoenixProxyAPI/internal/thinking/provider/claude"
 	_ "github.com/Anony68/PhoenixProxyAPI/internal/thinking/provider/openai"
 	openaiclaude "github.com/Anony68/PhoenixProxyAPI/internal/translator/openai/claude"
+	"github.com/MoeForge/moego/ojson"
 )
 
 func TestApplyThinking_ClaudeEnabledWithOutputConfigEffort(t *testing.T) {

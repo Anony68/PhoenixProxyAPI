@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MoeForge/moego/ojson"
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/interfaces"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/api/handlers"
 	sdkconfig "github.com/Anony68/PhoenixProxyAPI/sdk/config"
+	"github.com/MoeForge/moego/ojson"
+	"github.com/gin-gonic/gin"
 )
 
 func newResponsesStreamTestHandler(t *testing.T) (*OpenAIResponsesAPIHandler, *httptest.ResponseRecorder, *gin.Context, http.Flusher) {

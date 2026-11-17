@@ -10,10 +10,10 @@ import (
 	"mime/multipart"
 	"net/textproto"
 
-	"github.com/MoeForge/moego/ojson"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	"github.com/Anony68/PhoenixProxyAPI/internal/util"
 	cliproxyexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
+	"github.com/MoeForge/moego/ojson"
 )
 
 // ApplyMediaPayloadConfig exposes multipart fields as JSON business values. File

@@ -12,14 +12,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MoeForge/moego/ojson"
-	"github.com/gin-gonic/gin"
-	"github.com/gorilla/websocket"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
 	runtimeexecutor "github.com/Anony68/PhoenixProxyAPI/internal/runtime/executor"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/api/handlers"
 	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
+	"github.com/MoeForge/moego/ojson"
+	"github.com/gin-gonic/gin"
+	"github.com/gorilla/websocket"
 )
 
 // Exercise both WebSocket endpoints with the real handler, manager and executor.

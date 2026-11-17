@@ -136,3 +136,11 @@ func TestResolveClaudeModelIDPrefix(t *testing.T) {
 		})
 	}
 }
+
+func TestBuildResponseFillsMissingDisplayName(t *testing.T) {
+	response := BuildResponse([]map[string]any{{"id": "Coding", "owned_by": "combo"}}, false)
+	m := response["data"].([]map[string]any)[0]
+	if m["display_name"] != "Coding" || m["id"] != "claude-fable-5-dd-gnidoC" {
+		t.Fatalf("entry = %v", m)
+	}
+}

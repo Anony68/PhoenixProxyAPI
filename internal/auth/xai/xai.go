@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MoeForge/moego/base64"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	"github.com/Anony68/PhoenixProxyAPI/internal/util"
+	"github.com/MoeForge/moego/base64"
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/sync/singleflight"
 )

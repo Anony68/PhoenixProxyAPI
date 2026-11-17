@@ -5,9 +5,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/MoeForge/moego/ojson"
 	_ "github.com/Anony68/PhoenixProxyAPI/internal/translator"
 	sdktranslator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
+	"github.com/MoeForge/moego/ojson"
 )
 
 func TestEnsureResponsesUsageDetails_NonStreamJSON(t *testing.T) {

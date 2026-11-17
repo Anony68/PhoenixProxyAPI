@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MoeForge/moego/ojson"
 	antigravityclaude "github.com/Anony68/PhoenixProxyAPI/internal/translator/antigravity/claude"
 	antigravitychat "github.com/Anony68/PhoenixProxyAPI/internal/translator/antigravity/openai/chat-completions"
 	"github.com/Anony68/PhoenixProxyAPI/internal/util"
+	"github.com/MoeForge/moego/ojson"
 )
 
 const sanitizeTestPayload = `{

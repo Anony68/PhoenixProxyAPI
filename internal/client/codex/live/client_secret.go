@@ -11,9 +11,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Anony68/PhoenixProxyAPI/internal/clienterror"
 	"github.com/MoeForge/moego/base64"
 	"github.com/gin-gonic/gin"
-	"github.com/Anony68/PhoenixProxyAPI/internal/clienterror"
 )
 
 const (

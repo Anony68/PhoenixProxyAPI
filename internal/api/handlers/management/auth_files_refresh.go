@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/clienterror"
+	"github.com/gin-gonic/gin"
 )
 
 // RefreshAuthFiles triggers active refresh for a single auth file or all auth files.

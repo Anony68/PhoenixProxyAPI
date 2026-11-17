@@ -13,12 +13,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"github.com/Anony68/PhoenixProxyAPI/internal/auth/codex"
 	"github.com/Anony68/PhoenixProxyAPI/internal/clienterror"
 	"github.com/Anony68/PhoenixProxyAPI/internal/util"
 	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	log "github.com/sirupsen/logrus"
 )
 

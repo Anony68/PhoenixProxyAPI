@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/MoeForge/moego/ojson"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
 	sigcompat "github.com/Anony68/PhoenixProxyAPI/internal/signature"
 	"github.com/Anony68/PhoenixProxyAPI/internal/thinking"
@@ -14,6 +13,7 @@ import (
 	. "github.com/Anony68/PhoenixProxyAPI/internal/translator/gemini/openai/responses"
 	"github.com/Anony68/PhoenixProxyAPI/internal/util"
 	sdktranslator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
+	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
 )
 

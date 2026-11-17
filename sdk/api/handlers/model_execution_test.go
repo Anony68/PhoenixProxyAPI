@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/constant"
 	"github.com/Anony68/PhoenixProxyAPI/internal/interfaces"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
@@ -20,6 +19,7 @@ import (
 	sdkconfig "github.com/Anony68/PhoenixProxyAPI/sdk/config"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/pluginapi"
 	sdktranslator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
+	"github.com/gin-gonic/gin"
 )
 
 type modelExecutionCaptureExecutor struct {

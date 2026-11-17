@@ -12,9 +12,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/gorilla/websocket"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	cliproxyauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
+	"github.com/gorilla/websocket"
 	log "github.com/sirupsen/logrus"
 )
 

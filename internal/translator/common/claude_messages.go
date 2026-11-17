@@ -3,8 +3,8 @@ package common
 import (
 	"strings"
 
-	"github.com/MoeForge/moego/ojson"
 	"github.com/Anony68/PhoenixProxyAPI/internal/util"
+	"github.com/MoeForge/moego/ojson"
 )
 
 // ClaudeMessageAccumulator groups consecutive Claude messages by role.

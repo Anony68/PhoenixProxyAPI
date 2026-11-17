@@ -19,8 +19,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MoeForge/moego/ojson"
-	"github.com/gin-gonic/gin"
 	claudemodels "github.com/Anony68/PhoenixProxyAPI/internal/client/claude/models"
 	"github.com/Anony68/PhoenixProxyAPI/internal/clienterror"
 	. "github.com/Anony68/PhoenixProxyAPI/internal/constant"
@@ -29,6 +27,8 @@ import (
 	"github.com/Anony68/PhoenixProxyAPI/internal/util"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/api/handlers"
 	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
+	"github.com/MoeForge/moego/ojson"
+	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -86,6 +86,7 @@ func (h *ClaudeCodeAPIHandler) ClaudeMessages(c *gin.Context) {
 
 	// Decode claude-fable-5-dd-<reversed> model IDs back to the real model name for routing.
 	rawJSON = rewriteClaudeDDModelInBody(rawJSON)
+	rawJSON = routeClaudeCodeModel(h.CurrentConfig(), rawJSON)
 
 	// Check if the client requested a streaming response.
 	streamResult := ojson.GetBytesNoCopy(rawJSON, "stream")
@@ -118,6 +119,7 @@ func (h *ClaudeCodeAPIHandler) ClaudeCountTokens(c *gin.Context) {
 
 	// Decode claude-fable-5-dd-<reversed> model IDs back to the real model name for routing.
 	rawJSON = rewriteClaudeDDModelInBody(rawJSON)
+	rawJSON = routeClaudeCodeModel(h.CurrentConfig(), rawJSON)
 
 	c.Header("Content-Type", "application/json")
 
@@ -160,7 +162,7 @@ func rewriteClaudeDDModelInBody(rawJSON []byte) []byte {
 func (h *ClaudeCodeAPIHandler) ClaudeModels(c *gin.Context) {
 	cfg := h.CurrentConfig()
 	disableCloaking := cfg != nil && cfg.ClaudeCode.DisableCloakingModelList
-	h.WriteModelListResponse(c, h.HandlerType(), claudemodels.BuildResponse(h.Models(), disableCloaking))
+	h.WriteModelListResponse(c, h.HandlerType(), claudemodels.BuildResponse(handlers.ModelsForRequest(c.Request.Context(), h.Models()), disableCloaking))
 }
 
 // handleNonStreamingResponse handles non-streaming content generation requests for Claude models.

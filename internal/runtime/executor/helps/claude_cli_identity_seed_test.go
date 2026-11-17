@@ -4,9 +4,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/MoeForge/moego/ojson"
 	claudeauth "github.com/Anony68/PhoenixProxyAPI/internal/auth/claude"
 	cliproxyauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
+	"github.com/MoeForge/moego/ojson"
 )
 
 func TestEnsureClaudeCLIFingerprintIdentitySynthesizesStableSources(t *testing.T) {

@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MoeForge/moego/ojson"
 	internalcache "github.com/Anony68/PhoenixProxyAPI/internal/cache"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	homekv "github.com/Anony68/PhoenixProxyAPI/internal/home"
@@ -16,6 +15,7 @@ import (
 	"github.com/Anony68/PhoenixProxyAPI/internal/util"
 	cliproxyexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
 	sdktranslator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
+	"github.com/MoeForge/moego/ojson"
 )
 
 func TestAntigravityReasoningReplayAccumulatorMultiToolSSEChunks(t *testing.T) {

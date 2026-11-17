@@ -73,6 +73,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Key, string, erro
 		DailyUsageLimitUSD:   in.DailyUsageLimitUSD,
 		WeeklyUsageLimitUSD:  in.WeeklyUsageLimitUSD,
 		UsageLimitEnabled:    in.UsageLimitEnabled,
+		MaxDevices:           in.MaxDevices,
 		IPAllowlist:          in.IPAllowlist,
 		AccessSchedule:       in.AccessSchedule,
 		ExpiresAt:            in.ExpiresAt,
@@ -88,6 +89,25 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Key, string, erro
 		return Key{}, "", err
 	}
 	return k, secret, nil
+}
+
+// ErrSecretUnavailable reports a key whose secret was never stored, so it cannot be copied.
+var ErrSecretUnavailable = errors.New("api key secret not stored")
+
+// Secret returns the full key so the management UI can copy it again.
+func (s *Service) Secret(ctx context.Context, id string) (string, error) {
+	enc, err := s.store.GetSecret(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	if len(enc) == 0 {
+		return "", ErrSecretUnavailable
+	}
+	plain, err := s.enc.Decrypt(enc)
+	if err != nil {
+		return "", fmt.Errorf("decrypt secret: %w", err)
+	}
+	return string(plain), nil
 }
 
 func (s *Service) FindBySecret(ctx context.Context, secret string) (Key, error) {

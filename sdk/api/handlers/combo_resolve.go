@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/Anony68/PhoenixProxyAPI/internal/combo"
 	"github.com/Anony68/PhoenixProxyAPI/internal/interfaces"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
+	"github.com/Anony68/PhoenixProxyAPI/internal/thinking"
 	coreusage "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/usage"
 	"github.com/MoeForge/moego/ojson"
 )
@@ -32,7 +34,7 @@ func ComboModelExists(name string) bool {
 func applyComboResolve(ctx context.Context, modelName string, rawJSON []byte) (string, []byte, string, *interfaces.ErrorMessage) {
 	svc := combo.Current()
 	if svc == nil {
-		return modelName, rawJSON, "", nil
+		return modelName, rawJSON, "", enforceModelACL(ctx, modelName)
 	}
 	resolved, ok, err := svc.Resolve(ctx, modelName)
 	if err != nil {
@@ -42,7 +44,7 @@ func applyComboResolve(ctx context.Context, modelName string, rawJSON []byte) (s
 		}
 	}
 	if !ok {
-		return modelName, rawJSON, "", nil
+		return modelName, rawJSON, "", enforceModelACL(ctx, modelName)
 	}
 	if errMsg := enforceComboACL(ctx, resolved.ComboName); errMsg != nil {
 		return modelName, rawJSON, "", errMsg
@@ -55,61 +57,88 @@ func applyComboResolve(ctx context.Context, modelName string, rawJSON []byte) (s
 	return resolved.Model, rawJSON, resolved.Credential, nil
 }
 
-func enforceComboACL(ctx context.Context, comboName string) *interfaces.ErrorMessage {
+// requestKey returns the API Manager key that authenticated ctx; ok is false for other access providers.
+func requestKey(ctx context.Context) (k apimanager.Key, ok bool, err error) {
 	if coreusage.AccessProviderFromContext(ctx) != apimanageraccess.ProviderType {
-		return nil
+		return k, false, nil
 	}
 	keyID := strings.TrimSpace(coreusage.APIKeyFromContext(ctx))
-	if keyID == "" {
-		return nil
-	}
 	apiSvc := apimanageraccess.Current()
-	if apiSvc == nil {
-		return nil
+	if keyID == "" || apiSvc == nil {
+		return k, false, nil
 	}
-	k, err := apiSvc.Get(ctx, keyID)
+	k, err = apiSvc.Get(ctx, keyID)
+	return k, err == nil, err
+}
+
+func enforceComboACL(ctx context.Context, comboName string) *interfaces.ErrorMessage {
+	return enforceKeyACL(ctx, comboName, true)
+}
+
+// enforceModelACL rejects a non-combo model the request's API Manager key may not use.
+func enforceModelACL(ctx context.Context, model string) *interfaces.ErrorMessage {
+	return enforceKeyACL(ctx, thinking.ParseSuffix(strings.TrimSpace(model)).ModelName, false)
+}
+
+func enforceKeyACL(ctx context.Context, model string, isCombo bool) *interfaces.ErrorMessage {
+	kind := "model"
+	if isCombo {
+		kind = "combo"
+	}
+	k, ok, err := requestKey(ctx)
 	if err != nil {
-		if err == apimanager.ErrNotFound {
-			return &interfaces.ErrorMessage{
-				StatusCode: http.StatusForbidden,
-				Error:      fmt.Errorf("combo not allowed"),
-			}
+		if errors.Is(err, apimanager.ErrNotFound) {
+			return &interfaces.ErrorMessage{StatusCode: http.StatusForbidden, Error: fmt.Errorf("%s not allowed", kind)}
 		}
-		return &interfaces.ErrorMessage{
-			StatusCode: http.StatusInternalServerError,
-			Error:      fmt.Errorf("combo acl: %w", err),
-		}
+		return &interfaces.ErrorMessage{StatusCode: http.StatusInternalServerError, Error: fmt.Errorf("%s acl: %w", kind, err)}
 	}
-	if !apimanager.AllowModel(k, comboName, true) {
-		return &interfaces.ErrorMessage{
-			StatusCode: http.StatusForbidden,
-			Error:      fmt.Errorf("combo not allowed"),
-		}
+	if ok && !apimanager.AllowModel(k, model, isCombo) {
+		return &interfaces.ErrorMessage{StatusCode: http.StatusForbidden, Error: fmt.Errorf("%s not allowed", kind)}
 	}
 	return nil
 }
 
-// AppendEnabledCombosToModels adds enabled combos as virtual OpenAI model entries.
-func AppendEnabledCombosToModels(ctx context.Context, models []map[string]any) []map[string]any {
+// modelEntryID returns a catalog entry's model id ("id", or Gemini "name" without "models/").
+func modelEntryID(m map[string]any) string {
+	if id, _ := m["id"].(string); id != "" {
+		return id
+	}
+	name, _ := m["name"].(string)
+	return strings.TrimPrefix(name, "models/")
+}
+
+// FilterModelsForRequest drops catalog models the request's API Manager key may not use or list.
+func FilterModelsForRequest(ctx context.Context, models []map[string]any) []map[string]any {
+	k, ok, _ := requestKey(ctx)
+	if !ok {
+		return models
+	}
+	if k.CatalogScope == "combos" {
+		return []map[string]any{}
+	}
+	out := make([]map[string]any, 0, len(models))
+	for _, m := range models {
+		if apimanager.AllowModel(k, modelEntryID(m), false) {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// ModelsForRequest filters models by the request's API Manager key and appends the enabled combos it may use.
+func ModelsForRequest(ctx context.Context, models []map[string]any) []map[string]any {
+	models = FilterModelsForRequest(ctx, models)
 	svc := combo.Current()
 	if svc == nil {
+		return models
+	}
+	key, keyOK, _ := requestKey(ctx)
+	if keyOK && key.CatalogScope == "models" {
 		return models
 	}
 	list, err := svc.ListEnabled(ctx)
 	if err != nil || len(list) == 0 {
 		return models
-	}
-	apiSvc := apimanageraccess.Current()
-	checkACL := coreusage.AccessProviderFromContext(ctx) == apimanageraccess.ProviderType && apiSvc != nil
-	var key apimanager.Key
-	var keyOK bool
-	if checkACL {
-		if keyID := strings.TrimSpace(coreusage.APIKeyFromContext(ctx)); keyID != "" {
-			if k, err := apiSvc.Get(ctx, keyID); err == nil {
-				key = k
-				keyOK = true
-			}
-		}
 	}
 	seen := map[string]struct{}{}
 	for _, m := range models {
@@ -124,13 +153,38 @@ func AppendEnabledCombosToModels(ctx context.Context, models []map[string]any) [
 		if keyOK && !apimanager.AllowModel(key, c.Name, true) {
 			continue
 		}
-		models = append(models, map[string]any{
+		entry := map[string]any{
 			"id":       c.Name,
 			"object":   "model",
 			"created":  c.CreatedAt.Unix(),
 			"owned_by": "combo",
-		})
+		}
+		// Any member may serve a request, so the combo advertises the smallest member limits.
+		if ctxLen, maxOut := comboMemberLimits(c.Members); ctxLen > 0 {
+			entry["context_length"] = ctxLen
+			if maxOut > 0 {
+				entry["max_completion_tokens"] = maxOut
+			}
+		}
+		models = append(models, entry)
 		seen[c.Name] = struct{}{}
 	}
 	return models
+}
+
+// comboMemberLimits returns the smallest known context length and completion limit across members.
+func comboMemberLimits(members []combo.Member) (ctxLen, maxOut int) {
+	for _, m := range members {
+		info := registry.LookupModelInfo(thinking.ParseSuffix(strings.TrimSpace(m.Model)).ModelName)
+		if info == nil {
+			continue
+		}
+		if info.ContextLength > 0 && (ctxLen == 0 || info.ContextLength < ctxLen) {
+			ctxLen = info.ContextLength
+		}
+		if info.MaxCompletionTokens > 0 && (maxOut == 0 || info.MaxCompletionTokens < maxOut) {
+			maxOut = info.MaxCompletionTokens
+		}
+	}
+	return ctxLen, maxOut
 }

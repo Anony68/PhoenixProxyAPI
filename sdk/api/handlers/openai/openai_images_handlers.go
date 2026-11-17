@@ -14,13 +14,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MoeForge/moego/ojson"
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/clienterror"
 	internalconfig "github.com/Anony68/PhoenixProxyAPI/internal/config"
 	"github.com/Anony68/PhoenixProxyAPI/internal/interfaces"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/api/handlers"
+	"github.com/MoeForge/moego/ojson"
+	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -315,7 +315,7 @@ func isXAIImagesModel(model string) bool {
 }
 
 func isSupportedImagesModel(model string) bool {
-	if isCodexImagesToolModel(model) {
+	if isCodexImagesToolModel(model) || isChatGPTWebImagesModel(model) {
 		return true
 	}
 	return isXAIImagesModel(model) || isOpenAICompatImagesModel(model)
@@ -823,7 +823,7 @@ func (h *OpenAIAPIHandler) ImagesGenerations(c *gin.Context) {
 	}
 	stream := ojson.GetBytesNoCopy(rawJSON, "stream").Bool()
 
-	if isCodexImagesToolModel(imageModel) {
+	if isCodexImagesToolModel(imageModel) || isChatGPTWebImagesModel(imageModel) {
 		imageReq := buildOpenAICompatImagesJSONRequest(rawJSON, imageModel, stream)
 		h.handleRoutedImages(c, imageReq, imageModel, stream)
 		return
@@ -972,6 +972,10 @@ func (h *OpenAIAPIHandler) imagesEditsFromMultipart(c *gin.Context) {
 	}
 	stream := parseBoolField(c.PostForm("stream"), false)
 
+	if isChatGPTWebImagesModel(imageModel) {
+		h.imagesEditsChatGPTWeb(c, imageModel, prompt, images, stream)
+		return
+	}
 	if isCodexImagesToolModel(imageModel) {
 		imageReq, contentType, errBuild := buildOpenAICompatImagesMultipartRequest(form, imageModel, stream)
 		if errBuild != nil {
@@ -1117,7 +1121,7 @@ func (h *OpenAIAPIHandler) imagesEditsFromJSON(c *gin.Context) {
 	}
 	stream := ojson.GetBytesNoCopy(rawJSON, "stream").Bool()
 
-	if isCodexImagesToolModel(imageModel) {
+	if isCodexImagesToolModel(imageModel) || isChatGPTWebImagesModel(imageModel) {
 		imageReq := buildOpenAICompatImagesJSONRequest(rawJSON, imageModel, stream)
 		h.handleRoutedImages(c, imageReq, imageModel, stream)
 		return

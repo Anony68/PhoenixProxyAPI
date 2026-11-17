@@ -68,3 +68,24 @@ func writeLogFile(t *testing.T, path string, size int, modTime time.Time) {
 		t.Fatalf("set times: %v", err)
 	}
 }
+
+func TestRemoveExpiredLogsKeepsRecentAndProtected(t *testing.T) {
+	dir := t.TempDir()
+	writeLogFile(t, filepath.Join(dir, "old.log"), 10, time.Unix(100, 0))
+	writeLogFile(t, filepath.Join(dir, "new.log"), 10, time.Unix(300, 0))
+	protected := filepath.Join(dir, "main.log")
+	writeLogFile(t, protected, 10, time.Unix(100, 0))
+
+	deleted, err := removeExpiredLogs(dir, time.Unix(200, 0), protected)
+	if err != nil || deleted != 1 {
+		t.Fatalf("deleted=%d err=%v", deleted, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "old.log")); !os.IsNotExist(err) {
+		t.Fatalf("old.log should be removed: %v", err)
+	}
+	for _, name := range []string{"new.log", "main.log"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			t.Fatalf("%s should remain: %v", name, err)
+		}
+	}
+}

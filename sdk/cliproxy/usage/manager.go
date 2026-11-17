@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/google/uuid"
 	internallogging "github.com/Anony68/PhoenixProxyAPI/internal/logging"
+	"github.com/google/uuid"
 	log "github.com/sirupsen/logrus"
 )
 

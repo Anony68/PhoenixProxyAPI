@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Anony68/PhoenixProxyAPI/internal/auth/codex"
 	"github.com/go-git/go-git/v6"
 	"github.com/go-git/go-git/v6/config"
 	"github.com/go-git/go-git/v6/plumbing"
@@ -16,7 +17,6 @@ import (
 	"github.com/go-git/go-git/v6/plumbing/transport"
 	"github.com/go-git/go-git/v6/storage/filesystem"
 	"github.com/go-git/go-git/v6/storage/memory"
-	"github.com/Anony68/PhoenixProxyAPI/internal/auth/codex"
 	log "github.com/sirupsen/logrus"
 )
 

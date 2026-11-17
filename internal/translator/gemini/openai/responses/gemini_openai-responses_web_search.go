@@ -7,9 +7,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/MoeForge/moego/ojson"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
 	translatorcommon "github.com/Anony68/PhoenixProxyAPI/internal/translator/common"
+	"github.com/MoeForge/moego/ojson"
 )
 
 // ModelSupportsWebSearch checks whether the given model supports native web search,

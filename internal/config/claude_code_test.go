@@ -182,3 +182,14 @@ func TestParseConfigBytesClaudeToolSearch(t *testing.T) {
 		})
 	}
 }
+
+func TestParseConfigBytesClaudeCodeRouter(t *testing.T) {
+	cfg, errParse := ParseConfigBytes([]byte("claude-code-router:\n  enabled: true\n  default: gpt-5\n  background: gemini-flash\n  long-context-threshold: 80000\n"))
+	if errParse != nil {
+		t.Fatalf("ParseConfigBytes() error = %v", errParse)
+	}
+	r := cfg.ClaudeCodeRouter
+	if !r.Enabled || r.Default != "gpt-5" || r.Background != "gemini-flash" || r.LongContextThreshold != 80000 {
+		t.Fatalf("ClaudeCodeRouter = %+v", r)
+	}
+}

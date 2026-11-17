@@ -70,11 +70,17 @@ func (h *Handler) GetAPIManagerKeyUsage(c *gin.Context) {
 	if rows == nil {
 		rows = []usage.BucketStats{}
 	}
+	deviceCount, err := rec.DeviceCount(c.Request.Context(), id)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
 	c.JSON(http.StatusOK, gin.H{
-		"key_id":  id,
-		"bucket":  bucket,
-		"from":    from.Format(time.RFC3339),
-		"to":      to.Format(time.RFC3339),
-		"buckets": rows,
+		"key_id":       id,
+		"bucket":       bucket,
+		"from":         from.Format(time.RFC3339),
+		"to":           to.Format(time.RFC3339),
+		"buckets":      rows,
+		"device_count": deviceCount,
 	})
 }

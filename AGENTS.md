@@ -7,7 +7,7 @@ Go 1.26+ proxy server providing OpenAI/Gemini/Claude/Codex compatible APIs with 
 - This fork is PhoenixProxy: Go module `github.com/Anony68/PhoenixProxyAPI`, binary/docker service `phoenix-proxy`, default auth dir `~/.phoenix-proxy`. It adds an API Manager and Model Combo on top of the CLIProxyAPI base.
 
 ## Project docs
-Read `docs/` before rediscovering the codebase. Start with `docs/README.md`; requirements in `docs/SPEC.md` (`REQ-xxx`), features in `docs/FEATURES.md` (`F-xxx`), decisions in `docs/DECISIONS.md` (`DEC-xxx`), layout in `docs/STRUCTURE.md`, architecture in `docs/ARCHITECTURE.md`, product scope in `docs/PRD.md`. Feature-specific docs also exist: `docs/management-api-v8.md`, `docs/sdk-*.md`, `docs/lan-discovery.md`, `docs/codex-refresh-recovery.md`. Keep a doc current in the same change that makes it wrong.
+Read `docs/` before rediscovering the codebase. Start with `docs/README.md`; requirements in `docs/SPEC.md` (`REQ-xxx`), features in `docs/FEATURES.md` (`F-xxx`), decisions in `docs/DECISIONS.md` (`DEC-xxx`), layout in `docs/STRUCTURE.md`, architecture in `docs/ARCHITECTURE.md`, product scope in `docs/PRD.md`. Feature-specific docs also exist: `docs/management-api-v8.md`, `docs/sdk-*.md`, `docs/lan-discovery.md`, `docs/codex-refresh-recovery.md`, `docs/claude-code-launcher.md`. Keep a doc current in the same change that makes it wrong.
 
 ## Management Center (WebUI)
 - Source: `management-center/` (git submodule → `Anony68/PhoenixProxy-Management-Center`, a fork of `router-for-me/Cli-Proxy-API-Management-Center`). Bun + Vite + React 19 + TypeScript.
@@ -31,6 +31,8 @@ go test ./... # Run all tests
 go test -v -run TestName ./path/to/pkg # Run single test
 go build -o test-output ./cmd/server && rm test-output # Verify compile (REQUIRED after changes)
 ```
+- Subcommands: `code` (launch Claude Code against the proxy; same as the small `cmd/phoenix` launcher in `internal/launcher/`, see `claude-code-router` in `config.example.yaml`), `discover`
+- Launcher binaries for `GET /install.sh` and `GET /install.ps1`: `scripts/build-launcher.sh <dir>`, deploy to `<static>/launcher/`
 - Common flags: `--config <path>`, `--tui`, `--standalone`, `--local-model`, `--no-browser`, `--oauth-callback-port <port>`
 
 ## Config
@@ -75,7 +77,16 @@ go build -o test-output ./cmd/server && rm test-output # Verify compile (REQUIRE
 - Wrap defer errors: `defer func() { if err := f.Close(); err != nil { log.Errorf(...) } }()`
 - Use logrus structured logging; avoid leaking secrets/tokens in logs
 - Avoid panics in HTTP handlers; prefer logged errors and meaningful HTTP status codes
-- Timeouts are allowed only during credential acquisition; after an upstream connection is established, do not set timeouts for any subsequent network behavior. Intentional exceptions that must remain allowed are the Codex websocket liveness deadlines in `internal/runtime/executor/codex_websockets_executor.go`, the wsrelay session deadlines in `internal/wsrelay/session.go`, the management APICall timeout in `internal/api/handlers/management/api_tools.go`, and the `cmd/fetch_antigravity_models` utility timeouts
+- Timeouts are allowed only during credential acquisition; after an upstream connection is established, do not set timeouts for any subsequent network behavior. Intentional exceptions that must remain allowed are the Codex websocket liveness deadlines in `internal/runtime/executor/codex_websockets_executor.go`, the wsrelay session deadlines in `internal/wsrelay/session.go`, the management APICall timeout in `internal/api/handlers/management/api_tools.go`, the Cursor pre-request timeouts (installer version scrape in `internal/runtime/executor/helps/cursor_version.go`, client image URL fetch in `internal/runtime/executor/helps/cursor_images.go`, machine-id commands in `internal/auth/cursor/machine_id.go`, live model catalog fetch in `sdk/cliproxy/cursor_models.go`, and the OmniRoute-parity `CURSOR_STREAM_TIMEOUT_MS` per-turn cap in `internal/runtime/executor/cursor_executor.go`), and the `cmd/fetch_antigravity_models` utility timeouts
 - Avoid wall-clock `time.Sleep` in TTL, expiration, ordering, or cache-eviction unit tests due to platform timer granularity (e.g. Windows default timer resolution of ~15.6ms) and CI jitter under load; prefer controllable clocks (`nowFunc` / mock clock), explicit timestamp manipulation, or deterministic synchronization primitives.
 - Note: if modifying features that involve CLIProxyAPIHome, check if corresponding updates are needed in the CLIProxyAPIHome repository.
 - Endpoints under the `/v0/management` base URL are deprecated and no longer maintained. For any feature changes, do not modify endpoints under `/v0/management` unless necessary to fix compilation errors.
+
+<!-- crush:beads:start -->
+## Task tracking
+
+This project tracks work with beads (`bd`). Run `bd prime` at the start of a session.
+Pick work with `bd ready`, claim it with `bd update <id> --claim`, finish it with `bd close <id> -r "<result>"`.
+Record new work you discover with `bd create "<title>" --deps discovered-from:<id>`.
+Do not keep TODO lists in Markdown files.
+<!-- crush:beads:end -->

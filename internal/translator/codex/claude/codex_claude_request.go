@@ -16,11 +16,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/MoeForge/moego/ojson"
 	sigcompat "github.com/Anony68/PhoenixProxyAPI/internal/signature"
 	"github.com/Anony68/PhoenixProxyAPI/internal/thinking"
 	translatorcommon "github.com/Anony68/PhoenixProxyAPI/internal/translator/common"
 	"github.com/Anony68/PhoenixProxyAPI/internal/util"
+	"github.com/MoeForge/moego/ojson"
 )
 
 // ConvertClaudeRequestToCodex parses and transforms a Claude Code API request into the internal client format.

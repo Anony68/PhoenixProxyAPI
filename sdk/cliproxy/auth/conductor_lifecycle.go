@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/google/uuid"
 	internalconfig "github.com/Anony68/PhoenixProxyAPI/internal/config"
+	"github.com/google/uuid"
 	log "github.com/sirupsen/logrus"
 )
 

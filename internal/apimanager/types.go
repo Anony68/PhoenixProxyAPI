@@ -26,6 +26,7 @@ type Key struct {
 	DailyUsageLimitUSD   *float64
 	WeeklyUsageLimitUSD  *float64
 	UsageLimitEnabled    bool
+	MaxDevices           *int
 	IPAllowlist          []string
 	AccessSchedule       AccessSchedule
 	ExpiresAt            *time.Time
@@ -50,6 +51,7 @@ type CreateInput struct {
 	DailyUsageLimitUSD   *float64
 	WeeklyUsageLimitUSD  *float64
 	UsageLimitEnabled    bool
+	MaxDevices           *int
 	IPAllowlist          []string
 	AccessSchedule       AccessSchedule
 	ExpiresAt            *time.Time

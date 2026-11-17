@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
 	runtimeexecutor "github.com/Anony68/PhoenixProxyAPI/internal/runtime/executor"
@@ -17,6 +16,7 @@ import (
 	"github.com/Anony68/PhoenixProxyAPI/sdk/api/handlers"
 	openaihandlers "github.com/Anony68/PhoenixProxyAPI/sdk/api/handlers/openai"
 	cliproxyauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
+	"github.com/gin-gonic/gin"
 )
 
 // TestCodexIncompleteStreamIsNotTypedAsInvalidRequest drives the real /v1/responses

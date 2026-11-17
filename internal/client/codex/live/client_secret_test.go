@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
+	"github.com/gin-gonic/gin"
 )
 
 func TestCreateClientSecretMapsStandardRealtimeModel(t *testing.T) {

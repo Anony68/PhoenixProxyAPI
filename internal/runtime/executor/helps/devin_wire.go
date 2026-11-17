@@ -18,10 +18,10 @@ import (
 	"sync/atomic"
 	"unicode/utf8"
 
-	"github.com/google/uuid"
 	"github.com/Anony68/PhoenixProxyAPI/internal/cache"
 	translatorcommon "github.com/Anony68/PhoenixProxyAPI/internal/translator/common"
 	"github.com/Anony68/PhoenixProxyAPI/internal/util"
+	"github.com/google/uuid"
 	"google.golang.org/protobuf/encoding/protowire"
 )
 

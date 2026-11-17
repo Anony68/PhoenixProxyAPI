@@ -9,12 +9,12 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/fsnotify/fsnotify"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	"github.com/Anony68/PhoenixProxyAPI/internal/watcher/synthesizer"
 	sdkAuth "github.com/Anony68/PhoenixProxyAPI/sdk/auth"
 	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/pluginapi"
+	"github.com/fsnotify/fsnotify"
 )
 
 // pauseAuthSnapshot suspends a real scan after reading files, before publishing them.

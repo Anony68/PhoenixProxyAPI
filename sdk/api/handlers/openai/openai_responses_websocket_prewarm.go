@@ -6,10 +6,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Anony68/PhoenixProxyAPI/internal/interfaces"
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
-	"github.com/Anony68/PhoenixProxyAPI/internal/interfaces"
 	log "github.com/sirupsen/logrus"
 )
 

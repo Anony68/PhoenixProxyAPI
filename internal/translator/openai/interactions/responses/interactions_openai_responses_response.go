@@ -8,12 +8,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MoeForge/moego/ojson"
-	"github.com/google/uuid"
 	applypatch "github.com/Anony68/PhoenixProxyAPI/internal/client/codex/apply-patch"
 	"github.com/Anony68/PhoenixProxyAPI/internal/signature"
 	translatorcommon "github.com/Anony68/PhoenixProxyAPI/internal/translator/common"
 	"github.com/Anony68/PhoenixProxyAPI/internal/util"
+	"github.com/MoeForge/moego/ojson"
+	"github.com/google/uuid"
 )
 
 type interactionsToResponsesStreamState struct {

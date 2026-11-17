@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/MoeForge/moego/ojson"
 	multiagentv2 "github.com/Anony68/PhoenixProxyAPI/internal/client/codex/optimize-multi-agent-v2"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	"github.com/Anony68/PhoenixProxyAPI/internal/thinking"
@@ -16,6 +15,7 @@ import (
 	openaiclaude "github.com/Anony68/PhoenixProxyAPI/internal/translator/openai/claude"
 	cliproxyauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 	sdktranslator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
+	"github.com/MoeForge/moego/ojson"
 )
 
 // RewriteCodexSpawnAgentDescription optimizes spawn_agent definitions for

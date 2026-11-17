@@ -6,8 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/redisqueue"
+	"github.com/gin-gonic/gin"
 )
 
 func TestGetUsageQueuePopsRequestedRecords(t *testing.T) {

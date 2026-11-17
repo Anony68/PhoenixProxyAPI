@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/MoeForge/moego/ojson"
 	kimiauth "github.com/Anony68/PhoenixProxyAPI/internal/auth/kimi"
 	cliproxyauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
+	"github.com/MoeForge/moego/ojson"
 )
 
 func TestResolveKimiResponsesURL(t *testing.T) {

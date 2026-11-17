@@ -48,6 +48,7 @@ func (h *Handler) CreateAPIManagerKey(c *gin.Context) {
 		DailyUsageLimitUSD   *float64                  `json:"daily_usage_limit_usd"`
 		WeeklyUsageLimitUSD  *float64                  `json:"weekly_usage_limit_usd"`
 		UsageLimitEnabled    bool                      `json:"usage_limit_enabled"`
+		MaxDevices           *int                      `json:"max_devices"`
 		IPAllowlist          []string                  `json:"ip_allowlist"`
 		AccessSchedule       apimanager.AccessSchedule `json:"access_schedule"`
 		ExpiresAt            *time.Time                `json:"expires_at"`
@@ -72,6 +73,7 @@ func (h *Handler) CreateAPIManagerKey(c *gin.Context) {
 		DailyUsageLimitUSD:   body.DailyUsageLimitUSD,
 		WeeklyUsageLimitUSD:  body.WeeklyUsageLimitUSD,
 		UsageLimitEnabled:    body.UsageLimitEnabled,
+		MaxDevices:           body.MaxDevices,
 		IPAllowlist:          body.IPAllowlist,
 		AccessSchedule:       body.AccessSchedule,
 		ExpiresAt:            body.ExpiresAt,
@@ -119,6 +121,27 @@ func (h *Handler) GetAPIManagerKey(c *gin.Context) {
 	c.JSON(http.StatusOK, apiManagerKeyResponse(k, ""))
 }
 
+// GetAPIManagerKeySecret returns the full key so it can be copied again instead of regenerated.
+func (h *Handler) GetAPIManagerKeySecret(c *gin.Context) {
+	svc := h.apiManagerService()
+	if svc == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "api manager unavailable"})
+		return
+	}
+	secret, err := svc.Secret(c.Request.Context(), c.Param("id"))
+	switch {
+	case errors.Is(err, apimanager.ErrNotFound):
+		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+	case errors.Is(err, apimanager.ErrSecretUnavailable):
+		c.JSON(http.StatusNotFound, gin.H{"error": "secret_unavailable"})
+	case err != nil:
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+	default:
+		c.Header("Cache-Control", "no-store")
+		c.JSON(http.StatusOK, gin.H{"secret": secret})
+	}
+}
+
 func (h *Handler) PatchAPIManagerKey(c *gin.Context) {
 	svc := h.apiManagerService()
 	if svc == nil {
@@ -157,6 +180,21 @@ func (h *Handler) PatchAPIManagerKey(c *gin.Context) {
 	if v, ok := body["usage_limit_enabled"].(bool); ok {
 		k.UsageLimitEnabled = v
 	}
+	if v, present := asIntPtr(body, "max_requests_per_minute"); present {
+		k.MaxRequestsPerMinute = v
+	}
+	if v, present := asIntPtr(body, "max_requests_per_day"); present {
+		k.MaxRequestsPerDay = v
+	}
+	if v, present := asIntPtr(body, "max_devices"); present {
+		k.MaxDevices = v
+	}
+	if v, present := asFloatPtr(body, "daily_usage_limit_usd"); present {
+		k.DailyUsageLimitUSD = v
+	}
+	if v, present := asFloatPtr(body, "weekly_usage_limit_usd"); present {
+		k.WeeklyUsageLimitUSD = v
+	}
 	if v, ok := asStringSlice(body["allowed_models"]); ok {
 		k.AllowedModels = v
 	}
@@ -174,6 +212,22 @@ func (h *Handler) PatchAPIManagerKey(c *gin.Context) {
 	}
 	if v, ok := asStringSlice(body["ip_allowlist"]); ok {
 		k.IPAllowlist = v
+	}
+	if _, present := body["expires_at"]; present {
+		v, ok := asTimePtr(body, "expires_at")
+		if !ok {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid expires_at"})
+			return
+		}
+		k.ExpiresAt = v
+	}
+	if raw, present := body["access_schedule"]; present {
+		sched, ok := asAccessSchedule(raw)
+		if !ok {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid access_schedule"})
+			return
+		}
+		k.AccessSchedule = sched
 	}
 	if err := svc.Update(c.Request.Context(), k); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
@@ -239,6 +293,7 @@ func apiManagerKeyResponse(k apimanager.Key, secret string) gin.H {
 		"daily_usage_limit_usd":   k.DailyUsageLimitUSD,
 		"weekly_usage_limit_usd":  k.WeeklyUsageLimitUSD,
 		"usage_limit_enabled":     k.UsageLimitEnabled,
+		"max_devices":             k.MaxDevices,
 		"ip_allowlist":            k.IPAllowlist,
 		"access_schedule":         k.AccessSchedule,
 		"expires_at":              k.ExpiresAt,
@@ -252,6 +307,37 @@ func apiManagerKeyResponse(k apimanager.Key, secret string) gin.H {
 		out["secret"] = secret
 	}
 	return out
+}
+
+func asIntPtr(body map[string]any, key string) (*int, bool) {
+	raw, present := body[key]
+	if !present {
+		return nil, false
+	}
+	if raw == nil {
+		return nil, true
+	}
+	f, ok := raw.(float64)
+	if !ok {
+		return nil, false
+	}
+	v := int(f)
+	return &v, true
+}
+
+func asFloatPtr(body map[string]any, key string) (*float64, bool) {
+	raw, present := body[key]
+	if !present {
+		return nil, false
+	}
+	if raw == nil {
+		return nil, true
+	}
+	f, ok := raw.(float64)
+	if !ok {
+		return nil, false
+	}
+	return &f, true
 }
 
 func asStringSlice(v any) ([]string, bool) {
@@ -269,6 +355,72 @@ func asStringSlice(v any) ([]string, bool) {
 			return nil, false
 		}
 		out = append(out, strings.TrimSpace(s))
+	}
+	return out, true
+}
+
+func asTimePtr(body map[string]any, key string) (*time.Time, bool) {
+	raw, present := body[key]
+	if !present {
+		return nil, false
+	}
+	if raw == nil {
+		return nil, true
+	}
+	s, ok := raw.(string)
+	if !ok {
+		return nil, false
+	}
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return nil, true
+	}
+	parsed, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		parsed, err = time.Parse(time.RFC3339Nano, s)
+	}
+	if err != nil {
+		return nil, false
+	}
+	utc := parsed.UTC()
+	return &utc, true
+}
+
+func asAccessSchedule(v any) (apimanager.AccessSchedule, bool) {
+	if v == nil {
+		return apimanager.AccessSchedule{}, true
+	}
+	raw, ok := v.(map[string]any)
+	if !ok {
+		return apimanager.AccessSchedule{}, false
+	}
+	out := apimanager.AccessSchedule{}
+	if enabled, ok := raw["enabled"].(bool); ok {
+		out.Enabled = enabled
+	}
+	if from, ok := raw["from"].(string); ok {
+		out.From = strings.TrimSpace(from)
+	}
+	if until, ok := raw["until"].(string); ok {
+		out.Until = strings.TrimSpace(until)
+	}
+	if tz, ok := raw["tz"].(string); ok {
+		out.TZ = strings.TrimSpace(tz)
+	}
+	if daysRaw, present := raw["days"]; present && daysRaw != nil {
+		daysList, ok := daysRaw.([]any)
+		if !ok {
+			return apimanager.AccessSchedule{}, false
+		}
+		days := make([]int, 0, len(daysList))
+		for _, item := range daysList {
+			f, ok := item.(float64)
+			if !ok {
+				return apimanager.AccessSchedule{}, false
+			}
+			days = append(days, int(f))
+		}
+		out.Days = days
 	}
 	return out, true
 }

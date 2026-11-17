@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/MoeForge/moego/ojson"
 	"github.com/Anony68/PhoenixProxyAPI/internal/util"
+	"github.com/MoeForge/moego/ojson"
 )
 
 func TestFinishReasonToolCallsNotOverwritten(t *testing.T) {

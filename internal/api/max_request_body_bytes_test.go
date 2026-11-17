@@ -13,9 +13,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/klauspost/compress/zstd"
 	proxyconfig "github.com/Anony68/PhoenixProxyAPI/internal/config"
 	sdkaccess "github.com/Anony68/PhoenixProxyAPI/sdk/access"
+	"github.com/klauspost/compress/zstd"
 )
 
 type countingBodyReader struct {

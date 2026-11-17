@@ -5,11 +5,11 @@ package chat_completions
 import (
 	"strings"
 
-	"github.com/MoeForge/moego/ojson"
 	sigcompat "github.com/Anony68/PhoenixProxyAPI/internal/signature"
 	translatorcommon "github.com/Anony68/PhoenixProxyAPI/internal/translator/common"
 	"github.com/Anony68/PhoenixProxyAPI/internal/translator/gemini/common"
 	"github.com/Anony68/PhoenixProxyAPI/internal/util"
+	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
 )
 

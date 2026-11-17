@@ -29,7 +29,10 @@ func newDefaultAuthManager() *sdkAuth.Manager {
 		sdkAuth.NewKimiAIDotAuthenticator(),
 		sdkAuth.NewXAIAuthenticator(),
 		sdkAuth.NewDevinAuthenticator(),
+		sdkAuth.NewCursorAuthenticator(),
 		sdkAuth.NewMetaAuthenticator(),
+		sdkAuth.NewChatGPTWebAuthenticator(),
+		sdkAuth.NewGeminiWebAuthenticator(),
 	)
 }
 

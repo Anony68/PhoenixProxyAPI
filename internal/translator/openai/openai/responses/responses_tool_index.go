@@ -4,8 +4,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/MoeForge/moego/ojson"
 	translatorcommon "github.com/Anony68/PhoenixProxyAPI/internal/translator/common"
+	"github.com/MoeForge/moego/ojson"
 )
 
 type responsesToolIdentity struct {

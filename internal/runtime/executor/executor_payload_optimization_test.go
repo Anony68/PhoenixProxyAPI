@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MoeForge/moego/ojson"
 	cliproxyexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
+	"github.com/MoeForge/moego/ojson"
 )
 
 func TestEnsureColonSpacedJSONLeavesInvalidPayloadUnchanged(t *testing.T) {

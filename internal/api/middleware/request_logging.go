@@ -14,10 +14,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gin-gonic/gin"
-	"github.com/klauspost/compress/zstd"
 	"github.com/Anony68/PhoenixProxyAPI/internal/logging"
 	"github.com/Anony68/PhoenixProxyAPI/internal/util"
+	"github.com/gin-gonic/gin"
+	"github.com/klauspost/compress/zstd"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -495,6 +495,14 @@ func decodeCapturedRequestBodyForLogWithLimit(raw []byte, encoding string, limit
 }
 
 func decodeCapturedZstdRequestBodyWithLimit(raw []byte, limit int64) ([]byte, bool, error) {
+	// A frame that declares more content than both the decode window and the log limit is a
+	// decompression bomb for logging purposes: its raw bytes are logged instead of decoding
+	// tens of MiB just to truncate them. WithDecoderMaxWindow alone does not bound this.
+	var header zstd.Header
+	if errHeader := header.Decode(raw); errHeader == nil && header.HasFCS &&
+		header.FrameContentSize > maxCapturedZstdWindowBytes && (limit <= 0 || header.FrameContentSize > uint64(limit)) {
+		return nil, false, fmt.Errorf("zstd frame declares %d bytes, over the capture bound", header.FrameContentSize)
+	}
 	// One decoder goroutine and a bounded window: a frame that declares a larger window is not decoded (the raw bytes are logged).
 	decoder, errNewReader := zstd.NewReader(bytes.NewReader(raw), zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxWindow(maxCapturedZstdWindowBytes))
 	if errNewReader != nil {

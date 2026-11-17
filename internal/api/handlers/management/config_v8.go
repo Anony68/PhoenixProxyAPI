@@ -8,9 +8,9 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/clienterror"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
+	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 

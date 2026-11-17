@@ -12,14 +12,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MoeForge/moego/ojson"
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/auth/antigravity"
 	"github.com/Anony68/PhoenixProxyAPI/internal/auth/codex"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	"github.com/Anony68/PhoenixProxyAPI/internal/credentialweight"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
 	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
+	"github.com/MoeForge/moego/ojson"
+	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -423,8 +423,8 @@ func (h *Handler) listAuthFilesFromDisk(c *gin.Context, pagination authFilesPagi
 		// Read file to get type field
 		full := filepath.Join(h.cfg.AuthDir, name)
 		if data, errRead := os.ReadFile(full); errRead == nil {
-			var fieldBuf [7]ojson.Result
-			fields := ojson.GetManyBytesNoCopy(fieldBuf[:0], data, "type", "email", "project_id", "priority", coreauth.AttributeWeight, "note", "websockets")
+			var fieldBuf [8]ojson.Result
+			fields := ojson.GetManyBytesNoCopy(fieldBuf[:0], data, "type", "email", "project_id", "priority", coreauth.AttributeWeight, "note", "websockets", "label")
 			typeValue := strings.Clone(fields[0].String())
 			emailValue := strings.Clone(fields[1].String())
 			fileData["type"] = typeValue
@@ -455,6 +455,9 @@ func (h *Handler) listAuthFilesFromDisk(c *gin.Context, pagination authFilesPagi
 						fileData[coreauth.AttributeWeight] = weight
 					}
 				}
+			}
+			if lv := strings.TrimSpace(fields[7].String()); lv != "" && fields[7].Type == ojson.String {
+				fileData["display_label"] = strings.Clone(lv)
 			}
 			if nv := fields[5]; nv.Exists() && nv.Type == ojson.String {
 				if trimmed := strings.TrimSpace(nv.String()); trimmed != "" {
@@ -769,6 +772,12 @@ func (h *Handler) buildAuthFileEntryLocked(auth *coreauth.Auth, quota authFileQu
 					entry["priority"] = parsed
 				}
 			}
+		}
+	}
+	// display_label is the user-set "label" field; Auth.Label falls back to the email.
+	if auth.Metadata != nil {
+		if rawLabel, ok := auth.Metadata["label"].(string); ok && strings.TrimSpace(rawLabel) != "" {
+			entry["display_label"] = strings.TrimSpace(rawLabel)
 		}
 	}
 	// Expose note from Attributes (set by synthesizer from JSON "note" field).

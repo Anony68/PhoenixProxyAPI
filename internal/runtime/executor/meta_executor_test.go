@@ -17,8 +17,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MoeForge/moego/ojson"
-	"github.com/google/uuid"
 	metaauth "github.com/Anony68/PhoenixProxyAPI/internal/auth/meta"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
@@ -28,6 +26,8 @@ import (
 	cliproxyexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
 	coreusage "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/usage"
 	sdktranslator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
+	"github.com/MoeForge/moego/ojson"
+	"github.com/google/uuid"
 	log "github.com/sirupsen/logrus"
 	logtest "github.com/sirupsen/logrus/hooks/test"
 )

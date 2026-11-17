@@ -5,9 +5,9 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/MoeForge/moego/ojson"
 	translatorcommon "github.com/Anony68/PhoenixProxyAPI/internal/translator/common"
 	"github.com/Anony68/PhoenixProxyAPI/internal/util"
+	"github.com/MoeForge/moego/ojson"
 )
 
 // Claude reports server-side web search as a pair of assistant content blocks: a

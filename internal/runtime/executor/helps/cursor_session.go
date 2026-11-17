@@ -1,0 +1,276 @@
+package helps
+
+// Cursor session reuse across tool turns, ported from OmniRoute
+// open-sse/services/cursorSessionManager.ts. When a turn ends on an MCP tool
+// call, the open Run stream is kept so the next request carrying role:"tool"
+// results can answer on the same stream (ExecClientMessage.mcp_result) instead
+// of replaying the whole history. Misses fall back to the cold full-history path.
+
+import (
+	"sync"
+	"time"
+)
+
+const (
+	cursorSessionIdleTTL     = 5 * time.Minute
+	cursorSessionMaxSessions = 100
+)
+
+// CursorSessionConn is the open bidirectional stream a session owns.
+type CursorSessionConn interface {
+	Write(frame []byte) error
+	Close()
+}
+
+// CursorPendingCall maps an OpenAI tool_call_id to Cursor's exec ids.
+type CursorPendingCall struct {
+	MsgID    uint64
+	ExecID   string
+	ToolName string
+}
+
+type cursorSessionState int
+
+const (
+	cursorSessionRunning cursorSessionState = iota
+	cursorSessionAwaiting
+	cursorSessionClosed
+)
+
+// CursorSession is one retained stream. Conn and Blobs belong to the request
+// that currently holds the session (state running); other fields are guarded
+// by the manager mutex.
+type CursorSession struct {
+	ConversationID string
+	Conn           CursorSessionConn
+	Blobs          map[string][]byte
+
+	pending      map[string]CursorPendingCall
+	state        cursorSessionState
+	lastActivity time.Time
+	stopTimer    func() bool
+	timerGen     uint64
+}
+
+// CursorSessionManager holds sessions keyed by conversation id.
+type CursorSessionManager struct {
+	mu          sync.Mutex
+	sessions    map[string]*CursorSession
+	idleTTL     time.Duration
+	maxSessions int
+	now         func() time.Time
+	afterFunc   func(d time.Duration, f func()) (stop func() bool)
+}
+
+// NewCursorSessionManager builds a manager with OmniRoute's defaults (5 min idle, 100 sessions).
+func NewCursorSessionManager() *CursorSessionManager {
+	return &CursorSessionManager{
+		sessions:    map[string]*CursorSession{},
+		idleTTL:     cursorSessionIdleTTL,
+		maxSessions: cursorSessionMaxSessions,
+		now:         time.Now,
+		afterFunc: func(d time.Duration, f func()) func() bool {
+			return time.AfterFunc(d, f).Stop
+		},
+	}
+}
+
+// CursorSessions is the process-wide manager used by the Cursor executor.
+var CursorSessions = NewCursorSessionManager()
+
+// Acquire returns the session for conversationID if it is awaiting a tool result.
+func (m *CursorSessionManager) Acquire(conversationID string) *CursorSession {
+	m.mu.Lock()
+	expired := m.collectExpiredLocked()
+	s := m.sessions[conversationID]
+	if s != nil && s.state == cursorSessionAwaiting {
+		m.takeLocked(s)
+	} else {
+		s = nil
+	}
+	m.mu.Unlock()
+	closeConns(expired)
+	return s
+}
+
+// FindByToolCallIDs finds an awaiting session that has any of ids pending. It
+// serves OpenAI clients that send no conversation_id.
+func (m *CursorSessionManager) FindByToolCallIDs(ids []string) *CursorSession {
+	m.mu.Lock()
+	expired := m.collectExpiredLocked()
+	var found *CursorSession
+	for _, id := range ids {
+		for _, s := range m.sessions {
+			if _, ok := s.pending[id]; ok && s.state == cursorSessionAwaiting {
+				found = s
+				break
+			}
+		}
+		if found != nil {
+			m.takeLocked(found)
+			break
+		}
+	}
+	m.mu.Unlock()
+	closeConns(expired)
+	return found
+}
+
+// Open registers a new running session, closing any previous one for the conversation.
+func (m *CursorSessionManager) Open(conversationID string, conn CursorSessionConn, blobs map[string][]byte) *CursorSession {
+	s := &CursorSession{ConversationID: conversationID, Conn: conn, Blobs: blobs, pending: map[string]CursorPendingCall{}, state: cursorSessionRunning}
+	m.mu.Lock()
+	s.lastActivity = m.now()
+	var toClose []CursorSessionConn
+	if old := m.sessions[conversationID]; old != nil {
+		toClose = append(toClose, m.closeLocked(old)...)
+	}
+	m.sessions[conversationID] = s
+	if len(m.sessions) > m.maxSessions {
+		var oldest *CursorSession
+		for _, c := range m.sessions {
+			if oldest == nil || c.lastActivity.Before(oldest.lastActivity) {
+				oldest = c
+			}
+		}
+		toClose = append(toClose, m.closeLocked(oldest)...)
+	}
+	m.mu.Unlock()
+	closeConns(toClose)
+	return s
+}
+
+// AddPending records a tool call the model is waiting on.
+func (m *CursorSessionManager) AddPending(s *CursorSession, toolCallID string, call CursorPendingCall) {
+	m.mu.Lock()
+	if s.state != cursorSessionClosed {
+		s.pending[toolCallID] = call
+	}
+	m.mu.Unlock()
+}
+
+// HasPending reports whether toolCallID is pending on s.
+func (m *CursorSessionManager) HasPending(s *CursorSession, toolCallID string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, ok := s.pending[toolCallID]
+	return ok
+}
+
+// SendToolResult writes an MCP result for a pending tool call on the open
+// stream. It returns false when the id is not pending or the write fails.
+func (m *CursorSessionManager) SendToolResult(s *CursorSession, toolCallID, content string, isError bool) bool {
+	m.mu.Lock()
+	call, ok := s.pending[toolCallID]
+	if !ok || s.state == cursorSessionClosed {
+		m.mu.Unlock()
+		return false
+	}
+	m.mu.Unlock()
+	if err := s.Conn.Write(EncodeCursorMcpResult(call.MsgID, call.ExecID, content, isError)); err != nil {
+		return false
+	}
+	m.mu.Lock()
+	delete(s.pending, toolCallID)
+	s.lastActivity = m.now()
+	m.mu.Unlock()
+	return true
+}
+
+// Release ends the current request's hold. awaiting keeps the stream open for
+// the next tool-result request; otherwise the session is closed.
+func (m *CursorSessionManager) Release(s *CursorSession, awaiting bool) {
+	if !awaiting {
+		m.Close(s)
+		return
+	}
+	m.mu.Lock()
+	if s.state == cursorSessionClosed {
+		m.mu.Unlock()
+		return
+	}
+	s.state = cursorSessionAwaiting
+	s.lastActivity = m.now()
+	m.armTimerLocked(s)
+	m.mu.Unlock()
+}
+
+// Close tears down the session and its stream.
+func (m *CursorSessionManager) Close(s *CursorSession) {
+	m.mu.Lock()
+	conns := m.closeLocked(s)
+	m.mu.Unlock()
+	closeConns(conns)
+}
+
+// Size returns the number of live sessions.
+func (m *CursorSessionManager) Size() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.sessions)
+}
+
+func (m *CursorSessionManager) takeLocked(s *CursorSession) {
+	m.stopTimerLocked(s)
+	s.state = cursorSessionRunning
+	s.lastActivity = m.now()
+}
+
+func (m *CursorSessionManager) closeLocked(s *CursorSession) []CursorSessionConn {
+	if s == nil || s.state == cursorSessionClosed {
+		return nil
+	}
+	s.state = cursorSessionClosed
+	m.stopTimerLocked(s)
+	s.pending = map[string]CursorPendingCall{}
+	if m.sessions[s.ConversationID] == s {
+		delete(m.sessions, s.ConversationID)
+	}
+	if s.Conn == nil {
+		return nil
+	}
+	return []CursorSessionConn{s.Conn}
+}
+
+// collectExpiredLocked closes idle sessions past the TTL. Running sessions are
+// skipped: a long in-flight turn must not be torn down by another request.
+func (m *CursorSessionManager) collectExpiredLocked() []CursorSessionConn {
+	now := m.now()
+	var conns []CursorSessionConn
+	for _, s := range m.sessions {
+		if s.state == cursorSessionAwaiting && now.Sub(s.lastActivity) > m.idleTTL {
+			conns = append(conns, m.closeLocked(s)...)
+		}
+	}
+	return conns
+}
+
+func (m *CursorSessionManager) armTimerLocked(s *CursorSession) {
+	m.stopTimerLocked(s)
+	s.timerGen++
+	gen := s.timerGen
+	s.stopTimer = m.afterFunc(m.idleTTL, func() {
+		m.mu.Lock()
+		var conns []CursorSessionConn
+		// A stale timer that fired after re-acquire must not close a running session.
+		if s.timerGen == gen && s.state == cursorSessionAwaiting {
+			conns = m.closeLocked(s)
+		}
+		m.mu.Unlock()
+		closeConns(conns)
+	})
+}
+
+func (m *CursorSessionManager) stopTimerLocked(s *CursorSession) {
+	if s.stopTimer != nil {
+		s.stopTimer()
+		s.stopTimer = nil
+	}
+	s.timerGen++
+}
+
+func closeConns(conns []CursorSessionConn) {
+	for _, c := range conns {
+		c.Close()
+	}
+}

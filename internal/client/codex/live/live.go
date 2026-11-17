@@ -16,7 +16,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/clienterror"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	"github.com/Anony68/PhoenixProxyAPI/internal/logging"
@@ -24,6 +23,7 @@ import (
 	"github.com/Anony68/PhoenixProxyAPI/sdk/api/handlers"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 	coreexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
+	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
 )
 

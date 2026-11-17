@@ -14,10 +14,10 @@ import (
 	"testing"
 	"testing/synctest"
 
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	fileauth "github.com/Anony68/PhoenixProxyAPI/sdk/auth"
 	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
+	"github.com/gin-gonic/gin"
 )
 
 func TestSyncAuthFilePriorityAttributeTracksFileSource(t *testing.T) {
@@ -1511,4 +1511,51 @@ func mustGetAuthByID(t *testing.T, manager *coreauth.Manager, id string) *coreau
 		t.Fatalf("expected auth %q in manager", id)
 	}
 	return got
+}
+
+func TestPatchAuthFileFields_LabelSyncsRuntimeAndFallsBackToEmail(t *testing.T) {
+	t.Setenv("MANAGEMENT_PASSWORD", "")
+
+	manager := coreauth.NewManager(&memoryAuthStore{}, nil, nil)
+	record := &coreauth.Auth{
+		ID:         "codex.json",
+		FileName:   "codex.json",
+		Provider:   "codex",
+		Label:      "a@example.com",
+		Attributes: map[string]string{"path": "/tmp/codex.json"},
+		Metadata:   map[string]any{"type": "codex", "email": "a@example.com"},
+	}
+	if _, errRegister := manager.Register(context.Background(), record); errRegister != nil {
+		t.Fatalf("failed to register auth record: %v", errRegister)
+	}
+	h := NewHandlerWithoutConfigFilePath(&config.Config{AuthDir: t.TempDir()}, manager)
+
+	patch := func(body string) {
+		rec := httptest.NewRecorder()
+		ctx, _ := gin.CreateTestContext(rec)
+		ctx.Request = httptest.NewRequest(http.MethodPatch, "/v0/management/auth-files/fields", strings.NewReader(body))
+		ctx.Request.Header.Set("Content-Type", "application/json")
+		h.PatchAuthFileFields(ctx)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status %d body %s", rec.Code, rec.Body.String())
+		}
+	}
+
+	patch(`{"name":"codex.json","label":" Team A "}`)
+	updated, _ := manager.GetByID("codex.json")
+	if updated.Label != "Team A" {
+		t.Fatalf("label = %q, want Team A", updated.Label)
+	}
+	if entry := h.buildAuthFileEntry(updated, authFileQuotaContext{}); entry["display_label"] != "Team A" {
+		t.Fatalf("display_label = %v", entry["display_label"])
+	}
+
+	patch(`{"name":"codex.json","label":""}`)
+	updated, _ = manager.GetByID("codex.json")
+	if updated.Label != "a@example.com" {
+		t.Fatalf("cleared label = %q, want email", updated.Label)
+	}
+	if entry := h.buildAuthFileEntry(updated, authFileQuotaContext{}); entry["display_label"] != nil {
+		t.Fatalf("display_label after clear = %v", entry["display_label"])
+	}
 }

@@ -580,6 +580,35 @@ func NormalizeExcludedModels(models []string) []string {
 	return out
 }
 
+// NormalizeOAuthExtraModels lowercases provider keys and trims, dedupes and drops empty model IDs.
+// Model IDs keep their case because upstream IDs are case-sensitive.
+func NormalizeOAuthExtraModels(entries map[string][]string) map[string][]string {
+	out := make(map[string][]string, len(entries))
+	for provider, models := range entries {
+		key := strings.ToLower(strings.TrimSpace(provider))
+		if key == "" {
+			continue
+		}
+		seen := make(map[string]struct{}, len(models))
+		for _, model := range models {
+			id := strings.TrimSpace(model)
+			lower := strings.ToLower(id)
+			if id == "" {
+				continue
+			}
+			if _, dup := seen[lower]; dup {
+				continue
+			}
+			seen[lower] = struct{}{}
+			out[key] = append(out[key], id)
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
 // NormalizeOAuthExcludedModels cleans provider -> excluded models mappings by normalizing provider keys
 // and applying model exclusion normalization to each entry.
 func NormalizeOAuthExcludedModels(entries map[string][]string) map[string][]string {

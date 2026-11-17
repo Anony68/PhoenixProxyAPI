@@ -17,10 +17,10 @@ import (
 	_ "github.com/Anony68/PhoenixProxyAPI/internal/thinking/provider/openai"
 	_ "github.com/Anony68/PhoenixProxyAPI/internal/thinking/provider/xai"
 
-	"github.com/MoeForge/moego/ojson"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
 	"github.com/Anony68/PhoenixProxyAPI/internal/thinking"
 	sdktranslator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
+	"github.com/MoeForge/moego/ojson"
 )
 
 // thinkingTestCase represents a common test case structure for both suffix and body tests.

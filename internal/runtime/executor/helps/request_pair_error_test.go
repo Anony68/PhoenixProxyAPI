@@ -6,11 +6,11 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/MoeForge/moego/ojson"
 	"github.com/Anony68/PhoenixProxyAPI/internal/clienterror"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	translatorcommon "github.com/Anony68/PhoenixProxyAPI/internal/translator/common"
 	sdktranslator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
+	"github.com/MoeForge/moego/ojson"
 )
 
 const (

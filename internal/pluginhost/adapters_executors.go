@@ -12,7 +12,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/MoeForge/moego/ojson"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
 	"github.com/Anony68/PhoenixProxyAPI/internal/runtime/executor/helps"
 	"github.com/Anony68/PhoenixProxyAPI/internal/thinking"
@@ -20,6 +19,7 @@ import (
 	coreexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/pluginapi"
 	sdktranslator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
+	"github.com/MoeForge/moego/ojson"
 )
 
 type executorManager interface {

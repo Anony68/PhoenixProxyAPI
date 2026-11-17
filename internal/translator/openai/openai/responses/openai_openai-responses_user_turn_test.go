@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MoeForge/moego/ojson"
 	translatorcommon "github.com/Anony68/PhoenixProxyAPI/internal/translator/common"
 	sdktranslator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
+	"github.com/MoeForge/moego/ojson"
 )
 
 const (

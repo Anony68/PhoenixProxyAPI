@@ -13,7 +13,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MoeForge/moego/ojson"
 	kimiauth "github.com/Anony68/PhoenixProxyAPI/internal/auth/kimi"
 	"github.com/Anony68/PhoenixProxyAPI/internal/buildinfo"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
@@ -23,6 +22,7 @@ import (
 	cliproxyauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 	cliproxyexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
 	sdktranslator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
+	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -213,7 +213,7 @@ func (e *KimiExecutor) Execute(ctx context.Context, auth *cliproxyauth.Auth, req
 		b, _ := io.ReadAll(httpResp.Body)
 		helps.AppendAPIResponseChunk(ctx, e.cfg, b)
 		helps.LogWithRequestID(ctx).Debugf("request error, error status: %d, error message: %s", httpResp.StatusCode, helps.SummarizeErrorBody(httpResp.Header.Get("Content-Type"), b))
-		err = statusErr{code: httpResp.StatusCode, msg: string(b)}
+		err = e.kimiStatusErr(ctx, auth, httpClient, httpResp.StatusCode, b)
 		return resp, err
 	}
 	data, err := io.ReadAll(httpResp.Body)
@@ -351,7 +351,7 @@ func (e *KimiExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Aut
 		if errClose := httpResp.Body.Close(); errClose != nil {
 			log.Errorf("kimi executor: close response body error: %v", errClose)
 		}
-		err = statusErr{code: httpResp.StatusCode, msg: string(b)}
+		err = e.kimiStatusErr(ctx, auth, httpClient, httpResp.StatusCode, b)
 		return nil, err
 	}
 	out := make(chan cliproxyexecutor.StreamChunk)
@@ -510,7 +510,7 @@ func (e *KimiExecutor) executeResponses(ctx context.Context, auth *cliproxyauth.
 		b, _ := io.ReadAll(httpResp.Body)
 		helps.AppendAPIResponseChunk(ctx, e.cfg, b)
 		helps.LogWithRequestID(ctx).Debugf("request error, error status: %d, error message: %s", httpResp.StatusCode, helps.SummarizeErrorBody(httpResp.Header.Get("Content-Type"), b))
-		err = statusErr{code: httpResp.StatusCode, msg: string(b)}
+		err = e.kimiStatusErr(ctx, auth, httpClient, httpResp.StatusCode, b)
 		return resp, err
 	}
 
@@ -639,7 +639,7 @@ func (e *KimiExecutor) executeResponsesStream(ctx context.Context, auth *cliprox
 		}
 		helps.AppendAPIResponseChunk(ctx, e.cfg, b)
 		helps.LogWithRequestID(ctx).Debugf("request error, error status: %d, error message: %s", httpResp.StatusCode, helps.SummarizeErrorBody(httpResp.Header.Get("Content-Type"), b))
-		err = statusErr{code: httpResp.StatusCode, msg: string(b)}
+		err = e.kimiStatusErr(ctx, auth, httpClient, httpResp.StatusCode, b)
 		return nil, err
 	}
 
@@ -1297,6 +1297,18 @@ func getKimiDeviceID() string {
 		return strings.TrimSpace(string(data))
 	}
 	return "cli-proxy-api-device"
+}
+
+// kimiStatusErr maps an upstream error; a used-up plan window cools the whole
+// credential until Kimi resets it, so requests stop retrying a dead account.
+func (e *KimiExecutor) kimiStatusErr(ctx context.Context, auth *cliproxyauth.Auth, client *http.Client, status int, body []byte) statusErr {
+	err := statusErr{code: status, msg: string(body)}
+	if helps.IsKimiQuotaExhausted(status, body) {
+		wait := helps.KimiQuotaResetWait(ctx, client, auth, kimiCreds(auth), time.Now())
+		err.retryAfter = &wait
+		err.credentialScoped = true
+	}
+	return err
 }
 
 // kimiCreds extracts the access token from auth.

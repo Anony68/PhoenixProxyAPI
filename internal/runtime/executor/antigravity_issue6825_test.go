@@ -11,8 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MoeForge/moego/ojson"
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/cache"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	cliproxyauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
@@ -20,6 +18,8 @@ import (
 	"github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/session"
 	sdktranslator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
 	_ "github.com/Anony68/PhoenixProxyAPI/sdk/translator/builtin"
+	"github.com/MoeForge/moego/ojson"
+	"github.com/gin-gonic/gin"
 )
 
 const issue6825FirstRequest = `{"model":"gemini-3-flash","tool_choice":"auto","messages":[{"role":"user","content":"What time is it?"}],"tools":[{"type":"function","function":{"name":"get_time","parameters":{"type":"object","properties":{"tz":{"type":"string"}}}}}]}`

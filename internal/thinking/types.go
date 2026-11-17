@@ -5,8 +5,8 @@
 package thinking
 
 import (
-	"github.com/MoeForge/moego/ojson"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
+	"github.com/MoeForge/moego/ojson"
 )
 
 // ThinkingMode represents the type of thinking configuration mode.

@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MoeForge/moego/ojson"
 	sdktranslator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
 	_ "github.com/Anony68/PhoenixProxyAPI/sdk/translator/builtin"
+	"github.com/MoeForge/moego/ojson"
 )
 
 func TestIssue7000AntigravityClaudeStructuredOutputUsesPromptAndAutoTools(t *testing.T) {

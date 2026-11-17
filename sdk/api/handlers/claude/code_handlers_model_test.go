@@ -5,11 +5,11 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/MoeForge/moego/ojson"
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/api/handlers"
 	sdkconfig "github.com/Anony68/PhoenixProxyAPI/sdk/config"
+	"github.com/MoeForge/moego/ojson"
+	"github.com/gin-gonic/gin"
 )
 
 func TestClaudeModelsResponseUsesConfiguredDisplayName(t *testing.T) {
@@ -25,6 +25,7 @@ func TestClaudeModelsResponseUsesConfiguredDisplayName(t *testing.T) {
 
 	recorder := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(recorder)
+	ctx.Request = httptest.NewRequest("GET", "/v1/models", nil)
 	NewClaudeCodeAPIHandler(&handlers.BaseAPIHandler{}).ClaudeModels(ctx)
 
 	var response struct {
@@ -60,6 +61,7 @@ func TestClaudeModelsResponseDisablesModelListCloaking(t *testing.T) {
 
 	recorder := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(recorder)
+	ctx.Request = httptest.NewRequest("GET", "/v1/models", nil)
 	baseHandler := &handlers.BaseAPIHandler{Cfg: &sdkconfig.SDKConfig{
 		ClaudeCode: sdkconfig.ClaudeCodeConfig{DisableCloakingModelList: true},
 	}}

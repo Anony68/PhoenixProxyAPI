@@ -8,7 +8,6 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/MoeForge/moego/ojson"
 	applypatch "github.com/Anony68/PhoenixProxyAPI/internal/client/codex/apply-patch"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
 	sigcompat "github.com/Anony68/PhoenixProxyAPI/internal/signature"
@@ -16,6 +15,7 @@ import (
 	"github.com/Anony68/PhoenixProxyAPI/internal/translator/common"
 	"github.com/Anony68/PhoenixProxyAPI/internal/util"
 	sdktranslator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
+	"github.com/MoeForge/moego/ojson"
 )
 
 const (

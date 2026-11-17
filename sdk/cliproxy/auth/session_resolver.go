@@ -4,9 +4,9 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/logging"
 	"github.com/Anony68/PhoenixProxyAPI/internal/util"
+	"github.com/gin-gonic/gin"
 )
 
 func init() {

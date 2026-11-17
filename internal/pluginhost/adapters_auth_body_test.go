@@ -11,11 +11,11 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/klauspost/compress/zstd"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	sdkaccess "github.com/Anony68/PhoenixProxyAPI/sdk/access"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/pluginabi"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/pluginapi"
+	"github.com/klauspost/compress/zstd"
 )
 
 // authenticateWithBody runs a plugin access provider on a request and returns what the plugin saw.

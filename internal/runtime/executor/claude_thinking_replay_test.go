@@ -9,12 +9,12 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/MoeForge/moego/ojson"
 	internalcache "github.com/Anony68/PhoenixProxyAPI/internal/cache"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
 	cliproxyauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 	cliproxyexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
 	sdktranslator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
+	"github.com/MoeForge/moego/ojson"
 )
 
 const claudeReplayResolvedModelInfoKey = "cliproxy.resolved_api_key_model_info"
@@ -33,17 +33,17 @@ func claudeReplayTestAuth(baseURL string) *cliproxyauth.Auth {
 
 func claudeReplayTestRequest(payload []byte, sessionID string, isCompat bool, source sdktranslator.Format) (cliproxyexecutor.Request, cliproxyexecutor.Options) {
 	return cliproxyexecutor.Request{
-			Model:   "claude-synthetic-4772",
-			Payload: payload,
-			Metadata: map[string]any{
-				claudeReplayResolvedModelInfoKey: &registry.ModelInfo{IsCompat: isCompat},
-			},
-		}, cliproxyexecutor.Options{
-			SourceFormat: source,
-			Metadata: map[string]any{
-				cliproxyexecutor.ExecutionSessionMetadataKey: sessionID,
-			},
-		}
+		Model:   "claude-synthetic-4772",
+		Payload: payload,
+		Metadata: map[string]any{
+			claudeReplayResolvedModelInfoKey: &registry.ModelInfo{IsCompat: isCompat},
+		},
+	}, cliproxyexecutor.Options{
+		SourceFormat: source,
+		Metadata: map[string]any{
+			cliproxyexecutor.ExecutionSessionMetadataKey: sessionID,
+		},
+	}
 }
 
 func TestClaudeThinkingReplayEnabledRequiresCompatClaudeAPIKey(t *testing.T) {

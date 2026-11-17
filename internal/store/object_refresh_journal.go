@@ -10,8 +10,8 @@ import (
 	"path"
 	"time"
 
-	"github.com/minio/minio-go/v7"
 	"github.com/Anony68/PhoenixProxyAPI/internal/auth/codex"
+	"github.com/minio/minio-go/v7"
 	log "github.com/sirupsen/logrus"
 )
 

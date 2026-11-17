@@ -3,10 +3,10 @@ package thinking_test
 import (
 	"testing"
 
-	"github.com/MoeForge/moego/ojson"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
 	"github.com/Anony68/PhoenixProxyAPI/internal/thinking"
 	_ "github.com/Anony68/PhoenixProxyAPI/internal/thinking/provider/claude"
+	"github.com/MoeForge/moego/ojson"
 )
 
 // claude-sonnet-5-5 rejects thinking.type="disabled" and requires "between_tools"

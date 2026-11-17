@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MoeForge/moego/ojson"
 	internalsignature "github.com/Anony68/PhoenixProxyAPI/internal/signature"
+	"github.com/MoeForge/moego/ojson"
 )
 
 func TestConvertClaudeRequestToGemini_ToolChoice_SpecificTool(t *testing.T) {

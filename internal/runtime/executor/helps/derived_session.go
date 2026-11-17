@@ -6,9 +6,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/google/uuid"
 	cliproxyexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
 	cliproxysession "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/session"
+	"github.com/google/uuid"
 )
 
 // DerivedSessionID returns the first context-derived session identity in metadata order.

@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MoeForge/moego/ojson"
 	claudeauth "github.com/Anony68/PhoenixProxyAPI/internal/auth/claude"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	homekv "github.com/Anony68/PhoenixProxyAPI/internal/home"
@@ -20,6 +19,7 @@ import (
 	cliproxyauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 	cliproxyexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
 	sdktranslator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
+	"github.com/MoeForge/moego/ojson"
 )
 
 var claudeDateReminderPattern = regexp.MustCompile(`Today's date is (\d{4}-\d{2}-\d{2})`)

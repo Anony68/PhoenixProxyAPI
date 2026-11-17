@@ -40,15 +40,15 @@ INSERT INTO api_keys (
   model_access_mode, allowed_models_json, blocked_models_json, allowed_combos_json,
   catalog_scope, allowed_endpoints_json, scopes_json,
   max_requests_per_minute, max_requests_per_day,
-  daily_usage_limit_usd, weekly_usage_limit_usd, usage_limit_enabled,
+  daily_usage_limit_usd, weekly_usage_limit_usd, usage_limit_enabled, max_devices,
   ip_allowlist_json, access_schedule_json,
   expires_at, is_active, revoked_at, is_banned, created_at, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
 		k.ID, k.Name, k.KeyPrefix, keyHash, secretEnc,
 		cols.modelAccessMode, cols.allowedModels, cols.blockedModels, cols.allowedCombos,
 		cols.catalogScope, cols.allowedEndpoints, cols.scopes,
 		cols.maxRPM, cols.maxRPD,
-		cols.dailyUSD, cols.weeklyUSD, cols.usageLimitEnabled,
+		cols.dailyUSD, cols.weeklyUSD, cols.usageLimitEnabled, cols.maxDevices,
 		cols.ipAllowlist, cols.accessSchedule,
 		cols.expiresAt, cols.isActive, cols.revokedAt, cols.isBanned,
 		cols.createdAt, cols.updatedAt,
@@ -98,14 +98,14 @@ UPDATE api_keys SET
   name = ?, model_access_mode = ?, allowed_models_json = ?, blocked_models_json = ?,
   allowed_combos_json = ?, catalog_scope = ?, allowed_endpoints_json = ?, scopes_json = ?,
   max_requests_per_minute = ?, max_requests_per_day = ?,
-  daily_usage_limit_usd = ?, weekly_usage_limit_usd = ?, usage_limit_enabled = ?,
+  daily_usage_limit_usd = ?, weekly_usage_limit_usd = ?, usage_limit_enabled = ?, max_devices = ?,
   ip_allowlist_json = ?, access_schedule_json = ?,
   expires_at = ?, is_active = ?, is_banned = ?, updated_at = ?
 WHERE id = ?`),
 		k.Name, cols.modelAccessMode, cols.allowedModels, cols.blockedModels,
 		cols.allowedCombos, cols.catalogScope, cols.allowedEndpoints, cols.scopes,
 		cols.maxRPM, cols.maxRPD,
-		cols.dailyUSD, cols.weeklyUSD, cols.usageLimitEnabled,
+		cols.dailyUSD, cols.weeklyUSD, cols.usageLimitEnabled, cols.maxDevices,
 		cols.ipAllowlist, cols.accessSchedule,
 		cols.expiresAt, cols.isActive, cols.isBanned, cols.updatedAt,
 		k.ID,
@@ -154,6 +154,18 @@ func (s *SQLiteStore) FindByHash(ctx context.Context, keyHash string) (Key, erro
 	return k, nil
 }
 
+func (s *SQLiteStore) GetSecret(ctx context.Context, id string) ([]byte, error) {
+	var enc []byte
+	err := s.db.QueryRowContext(ctx, s.q(`SELECT secret_enc FROM api_keys WHERE id = ?`), id).Scan(&enc)
+	if err == sql.ErrNoRows {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get api key secret: %w", err)
+	}
+	return enc, nil
+}
+
 func (s *SQLiteStore) SetSecret(ctx context.Context, id, keyHash, keyPrefix string, secretEnc []byte) error {
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	res, err := s.db.ExecContext(ctx, s.q(`
@@ -174,7 +186,7 @@ SELECT id, name, key_prefix,
   model_access_mode, allowed_models_json, blocked_models_json, allowed_combos_json,
   catalog_scope, allowed_endpoints_json, scopes_json,
   max_requests_per_minute, max_requests_per_day,
-  daily_usage_limit_usd, weekly_usage_limit_usd, usage_limit_enabled,
+  daily_usage_limit_usd, weekly_usage_limit_usd, usage_limit_enabled, max_devices,
   ip_allowlist_json, access_schedule_json,
   expires_at, is_active, revoked_at, is_banned, created_at, updated_at
 FROM api_keys`
@@ -188,7 +200,7 @@ func scanKey(row rowScanner) (Key, error) {
 		k                                                  Key
 		allowedModels, blockedModels, allowedCombos        string
 		allowedEndpoints, scopes, ipAllowlist, accessSched string
-		maxRPM, maxRPD                                     sql.NullInt64
+		maxRPM, maxRPD, maxDevices                         sql.NullInt64
 		dailyUSD, weeklyUSD                                sql.NullFloat64
 		usageEnabled, isActive, isBanned                   int
 		expiresAt, revokedAt                               sql.NullString
@@ -199,7 +211,7 @@ func scanKey(row rowScanner) (Key, error) {
 		&k.ModelAccessMode, &allowedModels, &blockedModels, &allowedCombos,
 		&k.CatalogScope, &allowedEndpoints, &scopes,
 		&maxRPM, &maxRPD,
-		&dailyUSD, &weeklyUSD, &usageEnabled,
+		&dailyUSD, &weeklyUSD, &usageEnabled, &maxDevices,
 		&ipAllowlist, &accessSched,
 		&expiresAt, &isActive, &revokedAt, &isBanned, &createdAt, &updatedAt,
 	)
@@ -249,6 +261,10 @@ func scanKey(row rowScanner) (Key, error) {
 		v := weeklyUSD.Float64
 		k.WeeklyUsageLimitUSD = &v
 	}
+	if maxDevices.Valid {
+		v := int(maxDevices.Int64)
+		k.MaxDevices = &v
+	}
 	k.UsageLimitEnabled = usageEnabled != 0
 	k.IsActive = isActive != 0
 	k.IsBanned = isBanned != 0
@@ -290,6 +306,7 @@ type encodedCols struct {
 	accessSchedule                              []byte
 	maxRPM, maxRPD                              any
 	dailyUSD, weeklyUSD                         any
+	maxDevices                                  any
 	usageLimitEnabled, isActive, isBanned       int
 	expiresAt, revokedAt                        any
 	createdAt, updatedAt                        string
@@ -338,6 +355,9 @@ func encodeKeyCols(k Key) (encodedCols, error) {
 	}
 	if k.WeeklyUsageLimitUSD != nil {
 		c.weeklyUSD = *k.WeeklyUsageLimitUSD
+	}
+	if k.MaxDevices != nil {
+		c.maxDevices = *k.MaxDevices
 	}
 	if k.UsageLimitEnabled {
 		c.usageLimitEnabled = 1

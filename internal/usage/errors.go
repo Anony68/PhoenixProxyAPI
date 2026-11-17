@@ -8,6 +8,7 @@ var (
 	ErrExpired        = errors.New("key_expired")
 	ErrIPDenied       = errors.New("ip_denied")
 	ErrScheduleDenied = errors.New("schedule_denied")
+	ErrDeviceLimit    = errors.New("device_limit")
 )
 
 const (
@@ -16,6 +17,7 @@ const (
 	CodeKeyExpired     = "key_expired"
 	CodeIPDenied       = "ip_denied"
 	CodeScheduleDenied = "schedule_denied"
+	CodeDeviceLimit    = "device_limit"
 )
 
 func CodeOf(err error) string {
@@ -30,6 +32,8 @@ func CodeOf(err error) string {
 		return CodeIPDenied
 	case errors.Is(err, ErrScheduleDenied):
 		return CodeScheduleDenied
+	case errors.Is(err, ErrDeviceLimit):
+		return CodeDeviceLimit
 	default:
 		return ""
 	}

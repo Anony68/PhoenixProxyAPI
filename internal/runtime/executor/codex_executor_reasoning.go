@@ -9,9 +9,6 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/MoeForge/moego/ojson"
-	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	internalcache "github.com/Anony68/PhoenixProxyAPI/internal/cache"
 	"github.com/Anony68/PhoenixProxyAPI/internal/runtime/executor/helps"
 	"github.com/Anony68/PhoenixProxyAPI/internal/signature"
@@ -19,6 +16,9 @@ import (
 	"github.com/Anony68/PhoenixProxyAPI/internal/util"
 	cliproxyexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
 	sdktranslator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
+	"github.com/MoeForge/moego/ojson"
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
 
 type codexReasoningReplayScope struct {

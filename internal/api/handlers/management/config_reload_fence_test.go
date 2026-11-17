@@ -10,8 +10,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
+	"github.com/gin-gonic/gin"
 )
 
 // newIssue6631Handler returns a handler backed by a legacy config file and a router

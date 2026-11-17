@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
+	"github.com/gin-gonic/gin"
 )
 
 func TestDownloadAuthFile_ReturnsFile(t *testing.T) {

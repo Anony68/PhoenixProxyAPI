@@ -13,11 +13,11 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/google/uuid"
 	internalconfig "github.com/Anony68/PhoenixProxyAPI/internal/config"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executionregistry"
 	cliproxyexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
+	"github.com/google/uuid"
 )
 
 func windowsCodexTLSHandshakeError() error {

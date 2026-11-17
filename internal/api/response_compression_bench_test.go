@@ -11,8 +11,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
+	"github.com/gin-gonic/gin"
 )
 
 // benchSSEEvents returns Responses-style SSE deltas whose text mixes common words and random

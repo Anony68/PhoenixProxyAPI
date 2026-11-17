@@ -8,11 +8,11 @@ import (
 	"strings"
 	"time"
 
-	tls "github.com/refraction-networking/utls"
 	internalcache "github.com/Anony68/PhoenixProxyAPI/internal/cache"
 	"github.com/Anony68/PhoenixProxyAPI/internal/httpwire"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/config"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/proxyutil"
+	tls "github.com/refraction-networking/utls"
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/net/proxy"
 )

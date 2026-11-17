@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MoeForge/moego/ojson"
 	internalcache "github.com/Anony68/PhoenixProxyAPI/internal/cache"
 	cliproxyexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
+	"github.com/MoeForge/moego/ojson"
 )
 
 var benchmarkSanitizeOpenAIResponsesReasoningOutput []byte

@@ -3,10 +3,10 @@ package claude
 import (
 	"strings"
 
-	"github.com/MoeForge/moego/ojson"
 	sigcompat "github.com/Anony68/PhoenixProxyAPI/internal/signature"
 	translatorcommon "github.com/Anony68/PhoenixProxyAPI/internal/translator/common"
 	"github.com/Anony68/PhoenixProxyAPI/internal/util"
+	"github.com/MoeForge/moego/ojson"
 )
 
 func ConvertClaudeRequestToInteractions(modelName string, inputRawJSON []byte, stream bool) ([]byte, error) {

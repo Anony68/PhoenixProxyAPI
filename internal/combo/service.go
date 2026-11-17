@@ -78,6 +78,10 @@ func (s *Service) Get(ctx context.Context, id string) (Combo, error) {
 	return s.store.Get(ctx, id)
 }
 
+func (s *Service) GetByName(ctx context.Context, name string) (Combo, error) {
+	return s.store.GetByName(ctx, name)
+}
+
 func (s *Service) List(ctx context.Context) ([]Combo, error) {
 	s.mu.RLock()
 	if !s.dirty && s.cache != nil {

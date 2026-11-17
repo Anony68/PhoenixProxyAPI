@@ -16,13 +16,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	xaiauth "github.com/Anony68/PhoenixProxyAPI/internal/auth/xai"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	"github.com/Anony68/PhoenixProxyAPI/internal/runtime/executor"
 	sdkAuth "github.com/Anony68/PhoenixProxyAPI/sdk/auth"
 	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 	sdkconfig "github.com/Anony68/PhoenixProxyAPI/sdk/config"
+	"github.com/gin-gonic/gin"
 )
 
 func TestAPICallUsesRequestProxyURL(t *testing.T) {

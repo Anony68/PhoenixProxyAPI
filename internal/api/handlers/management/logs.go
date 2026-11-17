@@ -18,8 +18,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/logging"
+	"github.com/gin-gonic/gin"
 )
 
 const (

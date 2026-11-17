@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	internalconfig "github.com/Anony68/PhoenixProxyAPI/internal/config"
 	"github.com/Anony68/PhoenixProxyAPI/internal/interfaces"
 	"github.com/Anony68/PhoenixProxyAPI/internal/logging"
@@ -22,6 +21,7 @@ import (
 	coreexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
 	sdkconfig "github.com/Anony68/PhoenixProxyAPI/sdk/config"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/pluginapi"
+	"github.com/gin-gonic/gin"
 )
 
 type failOnceStreamExecutor struct {

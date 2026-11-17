@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MoeForge/moego/ojson"
 	"github.com/Anony68/PhoenixProxyAPI/internal/signature"
+	"github.com/MoeForge/moego/ojson"
 )
 
 func TestConvertInteractionsRequestToGeminiStringInput(t *testing.T) {

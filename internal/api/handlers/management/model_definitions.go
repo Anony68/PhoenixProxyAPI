@@ -5,9 +5,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/pluginhost"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
+	"github.com/gin-gonic/gin"
 )
 
 // RefreshModelDefinitions triggers an immediate on-demand refresh of the model catalogs.

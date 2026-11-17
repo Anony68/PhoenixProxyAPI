@@ -16,10 +16,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/auth/codex"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
+	"github.com/gin-gonic/gin"
 )
 
 type siwcExchangeInput struct {

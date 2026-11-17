@@ -15,7 +15,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MoeForge/moego/base64"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	"github.com/Anony68/PhoenixProxyAPI/internal/httpwire"
 	"github.com/Anony68/PhoenixProxyAPI/internal/runtime/executor/helps"
@@ -23,6 +22,7 @@ import (
 	cliproxyexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/pluginapi"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/proxyutil"
+	"github.com/MoeForge/moego/base64"
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/net/proxy"
 )

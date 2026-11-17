@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	internallogging "github.com/Anony68/PhoenixProxyAPI/internal/logging"
 	coresession "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/session"
 	coreusage "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/usage"
+	"github.com/google/uuid"
 )
 
 func init() {

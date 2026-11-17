@@ -5,12 +5,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MoeForge/moego/ojson"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
 	"github.com/Anony68/PhoenixProxyAPI/internal/thinking"
 	_ "github.com/Anony68/PhoenixProxyAPI/internal/thinking/provider/antigravity"
 	_ "github.com/Anony68/PhoenixProxyAPI/internal/translator"
 	sdktranslator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
+	"github.com/MoeForge/moego/ojson"
 )
 
 func TestSummaryIntentTranslation(t *testing.T) {

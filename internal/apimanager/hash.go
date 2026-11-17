@@ -13,12 +13,14 @@ func HashKey(secret string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func MaskKey(secret string) string {
-	last4 := secret
-	if len(secret) >= 4 {
-		last4 = secret[len(secret)-4:]
+// MaskKey shows the start of a key from its stored prefix (sk- keys and older phx_ keys alike);
+// only the first 12 characters are stored, so the tail cannot be shown.
+func MaskKey(keyPrefix string) string {
+	visible := keyPrefix
+	if len(visible) > 8 {
+		visible = visible[:8]
 	}
-	return "phx_••••••••" + last4
+	return visible + "••••••••"
 }
 
 func GenerateSecret() (string, error) {
@@ -26,7 +28,8 @@ func GenerateSecret() (string, error) {
 	if _, err := rand.Read(buf); err != nil {
 		return "", err
 	}
-	return "phx_" + hex.EncodeToString(buf), nil
+	// sk- matches the OpenAI-style keys clients expect (and the keys imported from OmniRoute).
+	return "sk-" + hex.EncodeToString(buf), nil
 }
 
 func keyPrefixOf(secret string) string {

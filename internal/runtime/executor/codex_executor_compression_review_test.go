@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MoeForge/moego/ojson"
-	"github.com/klauspost/compress/zstd"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	cliproxyexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
+	"github.com/MoeForge/moego/ojson"
+	"github.com/klauspost/compress/zstd"
 )
 
 func TestCodexImageCompressionRejectedFallback(t *testing.T) {

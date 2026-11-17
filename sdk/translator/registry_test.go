@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/MoeForge/moego/ojson"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
+	"github.com/MoeForge/moego/ojson"
 )
 
 type fakePluginHooks struct {

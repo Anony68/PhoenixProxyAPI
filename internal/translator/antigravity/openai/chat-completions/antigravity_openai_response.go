@@ -16,8 +16,8 @@ import (
 	"github.com/Anony68/PhoenixProxyAPI/internal/util"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/MoeForge/moego/ojson"
 	. "github.com/Anony68/PhoenixProxyAPI/internal/translator/gemini/openai/chat-completions"
+	"github.com/MoeForge/moego/ojson"
 )
 
 // convertCliResponseToOpenAIChatParams holds parameters for response conversion.

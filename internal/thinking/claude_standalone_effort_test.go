@@ -3,13 +3,13 @@ package thinking_test
 import (
 	"testing"
 
-	"github.com/MoeForge/moego/ojson"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
 	"github.com/Anony68/PhoenixProxyAPI/internal/thinking"
 	_ "github.com/Anony68/PhoenixProxyAPI/internal/thinking/provider/codex"
 	_ "github.com/Anony68/PhoenixProxyAPI/internal/thinking/provider/openai"
 	codexclaude "github.com/Anony68/PhoenixProxyAPI/internal/translator/codex/claude"
 	openaiclaude "github.com/Anony68/PhoenixProxyAPI/internal/translator/openai/claude"
+	"github.com/MoeForge/moego/ojson"
 )
 
 func TestApplyThinking_ClaudeStandaloneEffort(t *testing.T) {

@@ -76,6 +76,9 @@ func (h *BaseAPIHandler) executeWithAuthManagerFormats(ctx context.Context, entr
 	if comboCredential != "" {
 		reqMeta[coreexecutor.PinnedAuthMetadataKey] = comboCredential
 	}
+	if errMsg := h.pinChatGPTWebFileOwner(ctx, reqMeta, providers, rawJSON); errMsg != nil {
+		return nil, nil, errMsg
+	}
 	addAuthSelectionModelMetadata(reqMeta, execOptions.AuthSelectionModel)
 	addModelExecutionSourceMetadata(reqMeta, execOptions.InternalSource)
 	setReasoningEffortMetadata(reqMeta, entryProtocol, normalizedModel, rawJSON)

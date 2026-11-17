@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MoeForge/moego/base64"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 	cliproxyexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/pluginapi"
+	"github.com/MoeForge/moego/base64"
 )
 
 func TestHostHTTPClientMarksUpstreamAttempt(t *testing.T) {

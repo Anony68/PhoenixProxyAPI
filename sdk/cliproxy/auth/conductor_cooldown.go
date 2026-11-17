@@ -15,13 +15,13 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/gorilla/websocket"
 	"github.com/Anony68/PhoenixProxyAPI/internal/clienterror"
 	internalconfig "github.com/Anony68/PhoenixProxyAPI/internal/config"
 	internallogging "github.com/Anony68/PhoenixProxyAPI/internal/logging"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
 	"github.com/Anony68/PhoenixProxyAPI/internal/thinking"
 	cliproxyexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
+	"github.com/gorilla/websocket"
 )
 
 var quotaCooldownDisabled atomic.Bool
@@ -2385,8 +2385,11 @@ func isTerminalRefreshError(auth *Auth, err error) bool {
 	if isUnauthorizedError(err) || isTerminalRefreshGrantMessage(err.Error()) {
 		return true
 	}
-	if auth != nil && strings.EqualFold(strings.TrimSpace(auth.Provider), "codex") && isInvalidGrantError(err) {
-		return true
+	if auth != nil && isInvalidGrantError(err) {
+		provider := strings.TrimSpace(auth.Provider)
+		if strings.EqualFold(provider, "codex") || strings.EqualFold(provider, "chatgpt-web") {
+			return true
+		}
 	}
 	return false
 }

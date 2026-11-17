@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MoeForge/moego/ojson"
 	"github.com/Anony68/PhoenixProxyAPI/internal/cache"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
@@ -23,6 +22,7 @@ import (
 	sdkconfig "github.com/Anony68/PhoenixProxyAPI/sdk/config"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/pluginabi"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/pluginapi"
+	"github.com/MoeForge/moego/ojson"
 )
 
 type issue6332NestedLifecycle struct {

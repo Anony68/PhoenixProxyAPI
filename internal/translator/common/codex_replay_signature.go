@@ -3,9 +3,9 @@ package common
 import (
 	"strings"
 
-	"github.com/MoeForge/moego/ojson"
 	sigcompat "github.com/Anony68/PhoenixProxyAPI/internal/signature"
 	"github.com/Anony68/PhoenixProxyAPI/internal/thinking"
+	"github.com/MoeForge/moego/ojson"
 )
 
 // ResolveCodexReplayTargetModel returns the model name to use for reasoning

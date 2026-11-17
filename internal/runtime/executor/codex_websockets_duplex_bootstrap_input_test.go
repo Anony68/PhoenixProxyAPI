@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MoeForge/moego/ojson"
-	"github.com/gorilla/websocket"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
 	auth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 	core "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
 	translator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
+	"github.com/MoeForge/moego/ojson"
+	"github.com/gorilla/websocket"
 )
 
 func TestCodexDuplexBootstrapPreservesFollowup(t *testing.T) {

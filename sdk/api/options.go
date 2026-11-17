@@ -7,11 +7,11 @@ package api
 import (
 	"time"
 
-	"github.com/gin-gonic/gin"
 	internalapi "github.com/Anony68/PhoenixProxyAPI/internal/api"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/api/handlers"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/config"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/logging"
+	"github.com/gin-gonic/gin"
 )
 
 // ServerOption customises HTTP server construction.

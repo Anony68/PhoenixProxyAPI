@@ -9,11 +9,11 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/klauspost/compress/zstd"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	sdkaccess "github.com/Anony68/PhoenixProxyAPI/sdk/access"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/pluginabi"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/pluginapi"
+	"github.com/klauspost/compress/zstd"
 )
 
 // Decoding runs before authentication, so what it allocates, produces and runs at once is bounded.
@@ -77,7 +77,7 @@ func handlerDecodesBody(r *http.Request) bool {
 		"/v1/images/generations", "/v1/audio/speech", "/v1/tts",
 		"/v1/videos", "/v1/videos/generations", "/v1/videos/edits", "/v1/videos/extensions":
 		return true
-	case "/v1/images/edits": // only the JSON branch; multipart is parsed raw
+	case "/v1/images/edits", "/v1/images/variations": // only the JSON branch; multipart is parsed raw
 		return strings.HasPrefix(strings.ToLower(strings.TrimSpace(r.Header.Get("Content-Type"))), "application/json")
 	case "/openai/v1/videos": // forms are read raw
 		contentType := r.Header.Get("Content-Type")

@@ -14,9 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MoeForge/moego/ojson"
-	"github.com/gin-gonic/gin"
-	"github.com/gorilla/websocket"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	codexresponses "github.com/Anony68/PhoenixProxyAPI/internal/translator/codex/openai/responses"
 	translatorcommon "github.com/Anony68/PhoenixProxyAPI/internal/translator/common"
@@ -24,6 +21,9 @@ import (
 	cliproxyexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/usage"
 	sdktranslator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
+	"github.com/MoeForge/moego/ojson"
+	"github.com/gin-gonic/gin"
+	"github.com/gorilla/websocket"
 )
 
 // task6RepairSource completes tool input without implicitly completing the response.

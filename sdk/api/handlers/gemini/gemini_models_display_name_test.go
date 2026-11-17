@@ -5,9 +5,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/api/handlers"
+	"github.com/gin-gonic/gin"
 )
 
 func TestGeminiModelsResponseUsesConfiguredDisplayName(t *testing.T) {
@@ -23,6 +23,7 @@ func TestGeminiModelsResponseUsesConfiguredDisplayName(t *testing.T) {
 
 	recorder := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(recorder)
+	ctx.Request = httptest.NewRequest("GET", "/v1beta/models", nil)
 	NewGeminiAPIHandler(&handlers.BaseAPIHandler{}).GeminiModels(ctx)
 
 	var response struct {

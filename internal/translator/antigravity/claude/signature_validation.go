@@ -5,10 +5,10 @@ import (
 	"github.com/MoeForge/moego/base64"
 	"strings"
 
-	"github.com/MoeForge/moego/ojson"
 	"github.com/Anony68/PhoenixProxyAPI/internal/cache"
 	"github.com/Anony68/PhoenixProxyAPI/internal/signature"
 	translatorcommon "github.com/Anony68/PhoenixProxyAPI/internal/translator/common"
+	"github.com/MoeForge/moego/ojson"
 )
 
 const (

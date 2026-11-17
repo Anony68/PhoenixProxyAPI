@@ -79,6 +79,9 @@ func BuildConfigChangeDetails(oldCfg, newCfg *config.Config) []string {
 	if oldCfg.LogsMaxTotalSizeMB != newCfg.LogsMaxTotalSizeMB {
 		changes = append(changes, fmt.Sprintf("logs-max-total-size-mb: %d -> %d", oldCfg.LogsMaxTotalSizeMB, newCfg.LogsMaxTotalSizeMB))
 	}
+	if oldCfg.LogsMaxAgeHours != newCfg.LogsMaxAgeHours {
+		changes = append(changes, fmt.Sprintf("logs-max-age-hours: %d -> %d", oldCfg.LogsMaxAgeHours, newCfg.LogsMaxAgeHours))
+	}
 	if oldCfg.ErrorLogsMaxFiles != newCfg.ErrorLogsMaxFiles {
 		changes = append(changes, fmt.Sprintf("error-logs-max-files: %d -> %d", oldCfg.ErrorLogsMaxFiles, newCfg.ErrorLogsMaxFiles))
 	}
@@ -476,6 +479,9 @@ func BuildConfigChangeDetails(oldCfg, newCfg *config.Config) []string {
 
 	if entries, _ := DiffOAuthExcludedModelChanges(oldCfg.OAuthExcludedModels, newCfg.OAuthExcludedModels); len(entries) > 0 {
 		changes = append(changes, entries...)
+	}
+	if !reflect.DeepEqual(oldCfg.OAuthExtraModels, newCfg.OAuthExtraModels) {
+		changes = append(changes, "oauth-extra-models: updated")
 	}
 	if entries, _ := DiffOAuthModelAliasChanges(oldCfg.OAuthModelAlias, newCfg.OAuthModelAlias); len(entries) > 0 {
 		changes = append(changes, entries...)

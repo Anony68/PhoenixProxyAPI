@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/MoeForge/moego/ojson"
 	translatorcommon "github.com/Anony68/PhoenixProxyAPI/internal/translator/common"
 	sdktranslator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
+	"github.com/MoeForge/moego/ojson"
 )
 
 func TestVisiblePublicCommentaryPreservesReasoningAndFinalAnswer(t *testing.T) {

@@ -6,8 +6,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/clienterror"
+	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
 )
 

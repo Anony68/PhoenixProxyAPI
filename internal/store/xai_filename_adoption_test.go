@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	git "github.com/go-git/go-git/v6"
 	cliproxyauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
+	git "github.com/go-git/go-git/v6"
 )
 
 // TestFileNameStoresExposeBaseDirCapability pins the capability marker the

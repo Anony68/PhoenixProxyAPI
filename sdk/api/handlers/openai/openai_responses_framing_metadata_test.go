@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MoeForge/moego/ojson"
 	"github.com/Anony68/PhoenixProxyAPI/internal/interfaces"
+	"github.com/MoeForge/moego/ojson"
 )
 
 func TestResponsesSSEFramerFragmentedMetadataDataField(t *testing.T) {

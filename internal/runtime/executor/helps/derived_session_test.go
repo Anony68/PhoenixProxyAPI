@@ -4,8 +4,8 @@ import (
 	"regexp"
 	"testing"
 
-	"github.com/google/uuid"
 	cliproxyexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
+	"github.com/google/uuid"
 )
 
 func TestDerivedSessionProviderMappings(t *testing.T) {

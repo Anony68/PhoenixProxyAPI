@@ -63,6 +63,10 @@ type Config struct {
 	// PHOENIX_PROXY_API_MANAGER_DRIVER, PHOENIX_PROXY_API_MANAGER_DSN.
 	APIManager APIManagerConfig `yaml:"api-manager" json:"api-manager"`
 
+	// ChatGPTWeb configures browser discovery for the chatgpt-web provider.
+	// Profile location and renewal timing are fixed in phase 1.
+	ChatGPTWeb ChatGPTWebConfig `yaml:"chatgpt-web" json:"chatgpt-web"`
+
 	// Debug enables or disables debug-level logging and other debug features.
 	Debug bool `yaml:"debug" json:"debug"`
 
@@ -84,6 +88,9 @@ type Config struct {
 	// LogsMaxTotalSizeMB limits the total size (in MB) of log files under the logs directory.
 	// When exceeded, the oldest log files are deleted until within the limit. Set to 0 to disable.
 	LogsMaxTotalSizeMB int `yaml:"logs-max-total-size-mb" json:"logs-max-total-size-mb"`
+
+	// LogsMaxAgeHours deletes log files under the logs directory older than this many hours. Set to 0 to disable.
+	LogsMaxAgeHours int `yaml:"logs-max-age-hours" json:"logs-max-age-hours"`
 
 	// ErrorLogsMaxFiles limits the number of error log files retained when request logging is disabled.
 	// When exceeded, the oldest error log files are deleted. Default is 10. Set to 0 to disable cleanup.
@@ -205,6 +212,10 @@ type Config struct {
 
 	// OAuthExcludedModels defines per-provider global model exclusions applied to OAuth/file-backed auth entries.
 	OAuthExcludedModels map[string][]string `yaml:"oauth-excluded-models,omitempty" json:"oauth-excluded-models,omitempty"`
+
+	// OAuthExtraModels adds model IDs to a provider's built-in catalog for OAuth/file-backed auth entries,
+	// so a newly released model can be routed before the bundled catalog lists it.
+	OAuthExtraModels map[string][]string `yaml:"oauth-extra-models,omitempty" json:"oauth-extra-models,omitempty"`
 
 	// OAuthModelAlias defines global model name aliases for OAuth/file-backed auth channels.
 	// These aliases affect both model listing and model routing for supported channels:

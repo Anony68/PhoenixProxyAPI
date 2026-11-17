@@ -22,8 +22,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MoeForge/moego/base64"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
+	"github.com/MoeForge/moego/base64"
 )
 
 const (

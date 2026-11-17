@@ -3,12 +3,12 @@ package thinking_test
 import (
 	"testing"
 
-	"github.com/MoeForge/moego/ojson"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
 	"github.com/Anony68/PhoenixProxyAPI/internal/thinking"
 	_ "github.com/Anony68/PhoenixProxyAPI/internal/thinking/provider/claude"
 	_ "github.com/Anony68/PhoenixProxyAPI/internal/thinking/provider/codex"
 	_ "github.com/Anony68/PhoenixProxyAPI/internal/thinking/provider/openai"
+	"github.com/MoeForge/moego/ojson"
 )
 
 func TestApplyThinkingWithModelInfoMapsCrossFamilyHighIntent(t *testing.T) {

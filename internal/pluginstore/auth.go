@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MoeForge/moego/base64"
 	"github.com/Anony68/PhoenixProxyAPI/internal/githubauth"
+	"github.com/MoeForge/moego/base64"
 )
 
 const (

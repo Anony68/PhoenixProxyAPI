@@ -9,11 +9,11 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Anony68/PhoenixProxyAPI/internal/interfaces"
+	requestlogging "github.com/Anony68/PhoenixProxyAPI/internal/logging"
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
-	"github.com/Anony68/PhoenixProxyAPI/internal/interfaces"
-	requestlogging "github.com/Anony68/PhoenixProxyAPI/internal/logging"
 	log "github.com/sirupsen/logrus"
 )
 

@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Anony68/PhoenixProxyAPI/internal/util"
 	"github.com/MoeForge/moego/base64"
 	"github.com/MoeForge/moego/ojson"
-	"github.com/Anony68/PhoenixProxyAPI/internal/util"
 )
 
 func TestConvertClaudeRequestToCodex_MaxOutputTokens(t *testing.T) {

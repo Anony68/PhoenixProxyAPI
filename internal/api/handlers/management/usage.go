@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/redisqueue"
+	"github.com/gin-gonic/gin"
 )
 
 type usageQueueRecord []byte

@@ -20,5 +20,7 @@ type Store interface {
 	Revoke(ctx context.Context, id string) error
 	FindByHash(ctx context.Context, keyHash string) (Key, error)
 	SetSecret(ctx context.Context, id, keyHash, keyPrefix string, secretEnc []byte) error
+	// GetSecret returns the stored (encrypted) secret; nil when the key predates secret storage.
+	GetSecret(ctx context.Context, id string) ([]byte, error)
 	Count(ctx context.Context) (int, error)
 }

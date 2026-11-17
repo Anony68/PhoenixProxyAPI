@@ -7,9 +7,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/google/uuid"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
 	cliproxyexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
+	"github.com/google/uuid"
 )
 
 type claudeCancellationTestExecutor struct {

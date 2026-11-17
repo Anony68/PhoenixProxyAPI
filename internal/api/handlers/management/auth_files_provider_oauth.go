@@ -14,8 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MoeForge/moego/ojson"
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/auth/antigravity"
 	"github.com/Anony68/PhoenixProxyAPI/internal/auth/claude"
 	"github.com/Anony68/PhoenixProxyAPI/internal/auth/codex"
@@ -29,6 +27,8 @@ import (
 	sdkAuth "github.com/Anony68/PhoenixProxyAPI/sdk/auth"
 	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/pluginapi"
+	"github.com/MoeForge/moego/ojson"
+	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -422,7 +422,7 @@ func (h *Handler) RequestCodexToken(c *gin.Context) {
 
 func isIdentitylessOAuthProvider(provider string) bool {
 	trimmed := strings.ToLower(strings.TrimSpace(provider))
-	return trimmed == "kimi" || trimmed == "kimi-ai"
+	return trimmed == "kimi" || trimmed == "kimi-ai" || trimmed == "gemini-web"
 }
 
 func matchesOAuthRecoveryTarget(target oauthRecoveryTarget, email, accountID, candidateFileName string) bool {

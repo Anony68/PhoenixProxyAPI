@@ -113,6 +113,10 @@ func TestResolveOrder(t *testing.T) {
 	if err != nil || !ok || got.Model != "gpt-5.1" {
 		t.Fatalf("prefix: got=%+v ok=%v err=%v", got, ok, err)
 	}
+	got, ok, err = r.Resolve(context.Background(), "phoenix/coding-pool")
+	if err != nil || !ok || got.Model != "gpt-5.1" {
+		t.Fatalf("phoenix prefix: got=%+v ok=%v err=%v", got, ok, err)
+	}
 	_, ok, err = r.Resolve(context.Background(), "plain-model")
 	if err != nil || ok {
 		t.Fatalf("fallthrough want ok=false, got ok=%v err=%v", ok, err)

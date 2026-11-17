@@ -9,9 +9,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/fsnotify/fsnotify"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	"github.com/Anony68/PhoenixProxyAPI/internal/watcher/synthesizer"
+	"github.com/fsnotify/fsnotify"
 	"gopkg.in/yaml.v3"
 
 	sdkAuth "github.com/Anony68/PhoenixProxyAPI/sdk/auth"

@@ -9,11 +9,11 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/go-git/go-git/v6"
 	"github.com/Anony68/PhoenixProxyAPI/internal/auth/codex"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	"github.com/Anony68/PhoenixProxyAPI/internal/runtime/executor"
 	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
+	"github.com/go-git/go-git/v6"
 )
 
 type journalRoundTripper func(*http.Request) (*http.Response, error)

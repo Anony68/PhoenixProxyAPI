@@ -8,12 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	"github.com/Anony68/PhoenixProxyAPI/internal/home"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
 	"github.com/Anony68/PhoenixProxyAPI/internal/runtime/executor"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/pluginapi"
+	"github.com/gin-gonic/gin"
 )
 
 type mockModelListInterceptorHost struct {

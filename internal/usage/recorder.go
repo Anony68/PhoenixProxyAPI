@@ -17,7 +17,9 @@ type UsageSample struct {
 }
 
 type Recorder struct {
-	db *sql.DB
+	db     *sql.DB
+	events *Events
+	quota  *QuotaHistory
 }
 
 type Quota struct {
@@ -25,7 +27,23 @@ type Quota struct {
 }
 
 func New(db *sql.DB) (*Recorder, *Quota) {
-	return &Recorder{db: db}, &Quota{db: db}
+	return &Recorder{db: db, events: NewEvents(db), quota: NewQuotaHistory(db)}, &Quota{db: db}
+}
+
+// QuotaHistory returns the quota snapshot store sharing this recorder's DB.
+func (r *Recorder) QuotaHistory() *QuotaHistory {
+	if r == nil {
+		return nil
+	}
+	return r.quota
+}
+
+// Events returns the per-request event store sharing this recorder's DB.
+func (r *Recorder) Events() *Events {
+	if r == nil {
+		return nil
+	}
+	return r.events
 }
 
 func (r *Recorder) Add(ctx context.Context, keyID string, sample UsageSample) error {
@@ -112,6 +130,20 @@ type BucketStats struct {
 	CostUSD     float64 `json:"cost_usd"`
 	WindowStart string  `json:"window_start"`
 	Bucket      string  `json:"bucket"`
+}
+
+// DeviceCount returns the number of distinct devices (client IPs) recorded for a key.
+func (r *Recorder) DeviceCount(ctx context.Context, keyID string) (int, error) {
+	if r == nil || r.db == nil {
+		return 0, fmt.Errorf("usage recorder unavailable")
+	}
+	var count int
+	if err := r.db.QueryRowContext(ctx, postgres.Q(r.db, `
+SELECT COUNT(1) FROM api_key_devices WHERE key_id = ?
+`), keyID).Scan(&count); err != nil {
+		return 0, fmt.Errorf("count devices: %w", err)
+	}
+	return count, nil
 }
 
 func (r *Recorder) Query(ctx context.Context, keyID, bucket string, from, to time.Time) ([]BucketStats, error) {

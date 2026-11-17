@@ -13,6 +13,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Anony68/PhoenixProxyAPI/internal/auth/chatgptweb"
+	"github.com/Anony68/PhoenixProxyAPI/internal/auth/geminiweb"
 	cliproxyauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/pluginapi"
 )
@@ -121,6 +123,15 @@ func (s *FileTokenStore) Save(ctx context.Context, auth *cliproxyauth.Auth) (str
 				auth.Metadata = make(map[string]any)
 			}
 			auth.Metadata["disabled"] = auth.Disabled
+			if strings.EqualFold(auth.Provider, chatgptweb.Provider) {
+				auth.Metadata["requires_sign_in"] = auth.RequiresSignIn
+				if auth.Status != "" {
+					auth.Metadata["status"] = string(auth.Status)
+				}
+				if auth.StatusMessage != "" {
+					auth.Metadata["status_message"] = auth.StatusMessage
+				}
+			}
 			if setter, ok := auth.Storage.(metadataSetter); ok {
 				setter.SetMetadata(auth.Metadata)
 			}
@@ -186,6 +197,11 @@ func (s *FileTokenStore) List(ctx context.Context) ([]*cliproxyauth.Auth, error)
 			return walkErr
 		}
 		if d.IsDir() {
+			// ChatGPT Web and Gemini Web keep browser profiles and the helper's node_modules here; their
+			// JSON files (package.json, extension manifests) are not credentials.
+			if filepath.Dir(path) == filepath.Clean(dir) && (d.Name() == chatgptweb.Provider || d.Name() == geminiweb.Provider) {
+				return filepath.SkipDir
+			}
 			return nil
 		}
 		if !strings.HasSuffix(strings.ToLower(d.Name()), ".json") {
@@ -362,6 +378,24 @@ func (s *FileTokenStore) readAuthFiles(path, baseDir string) ([]*cliproxyauth.Au
 	}
 	if email, ok := metadata["email"].(string); ok && email != "" {
 		auth.Attributes["email"] = email
+	}
+	if strings.EqualFold(provider, chatgptweb.Provider) {
+		storage := &chatgptweb.TokenStorage{}
+		storage.SetMetadata(metadata)
+		auth.Storage = storage
+		if requires, _ := metadata["requires_sign_in"].(bool); requires {
+			auth.RequiresSignIn = true
+			auth.Unavailable = true
+			if !disabled {
+				auth.Status = cliproxyauth.StatusError
+			}
+		}
+		if message, ok := metadata["status_message"].(string); ok {
+			auth.StatusMessage = message
+		}
+		if _, errNormalize := chatgptweb.NormalizeAuthRecord(auth, time.Now().UTC()); errNormalize != nil {
+			return nil, errNormalize
+		}
 	}
 	cliproxyauth.ApplyCustomHeadersFromMetadata(auth)
 	return []*cliproxyauth.Auth{auth}, nil

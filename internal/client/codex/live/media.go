@@ -9,12 +9,12 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/Anony68/PhoenixProxyAPI/internal/config"
+	"github.com/Anony68/PhoenixProxyAPI/sdk/proxyutil"
 	"github.com/google/uuid"
 	"github.com/pion/interceptor"
 	"github.com/pion/rtp"
 	"github.com/pion/webrtc/v4"
-	"github.com/Anony68/PhoenixProxyAPI/internal/config"
-	"github.com/Anony68/PhoenixProxyAPI/sdk/proxyutil"
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/net/proxy"
 )

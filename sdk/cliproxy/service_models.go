@@ -200,6 +200,9 @@ func (s *Service) registerModelsForAuthWithConfigAndCache(ctx context.Context, c
 	case "devin":
 		models = registry.GetDevinModels()
 		models = applyExcludedModels(models, excluded)
+	case "cursor":
+		models = s.cursorModelsForAuth(a)
+		models = applyExcludedModels(models, excluded)
 	case "meta":
 		models = registry.GetMetaModels()
 		if entry := resolveConfigMetaKeyForConfig(cfg, a); entry != nil {
@@ -209,6 +212,15 @@ func (s *Service) registerModelsForAuthWithConfigAndCache(ctx context.Context, c
 			if authKind == "apikey" {
 				excluded = entry.ExcludedModels
 			}
+		}
+		models = applyExcludedModels(models, excluded)
+	case "gemini-web":
+		models = applyExcludedModels(registry.GetGeminiWebModels(), excluded)
+	case "chatgpt-web":
+		models = s.chatgptWebModelsForAuth(a)
+		if method, _ := a.Metadata["auth_method"].(string); method != "anonymous" {
+			// Media and files need a logged-in ChatGPT account.
+			models = append(models, registry.GetChatGPTWebMediaModels()...)
 		}
 		models = applyExcludedModels(models, excluded)
 	default:
@@ -320,6 +332,7 @@ func (s *Service) registerModelsForAuthWithConfigAndCache(ctx context.Context, c
 	if ctx.Err() != nil {
 		return true
 	}
+	models = appendExtraModels(models, oauthExtraModelsForConfig(cfg, provider, authKind), excluded)
 	models = applyOAuthModelAliasForAuth(cfg, provider, authKind, a.Attributes, models)
 	if ctx.Err() != nil {
 		return true
@@ -652,6 +665,56 @@ func oauthExcludedModelsForConfig(cfg *config.Config, provider, authKind string)
 		return nil
 	}
 	return cfg.OAuthExcludedModels[providerKey]
+}
+
+func oauthExtraModelsForConfig(cfg *config.Config, provider, authKind string) []string {
+	if cfg == nil || strings.EqualFold(strings.TrimSpace(authKind), "apikey") {
+		return nil
+	}
+	return cfg.OAuthExtraModels[strings.ToLower(strings.TrimSpace(provider))]
+}
+
+// appendExtraModels adds configured model IDs missing from the catalog. Each copies the
+// first catalog entry so it inherits the provider's type, owner and capability flags.
+// Exclusions still win, so an extra model can be hidden per credential.
+func appendExtraModels(models []*ModelInfo, extra []string, excluded []string) []*ModelInfo {
+	if len(extra) == 0 {
+		return models
+	}
+	var template *ModelInfo
+	seen := make(map[string]struct{}, len(models))
+	for _, m := range models {
+		if m == nil {
+			continue
+		}
+		if template == nil {
+			template = m
+		}
+		seen[strings.ToLower(m.ID)] = struct{}{}
+	}
+	if template == nil {
+		// Without a catalog entry the provider type is unknown, so nothing safe can be added.
+		return models
+	}
+	added := make([]*ModelInfo, 0, len(extra))
+	for _, id := range extra {
+		if _, ok := seen[strings.ToLower(id)]; ok {
+			continue
+		}
+		seen[strings.ToLower(id)] = struct{}{}
+		m := *template
+		m.ID = id
+		m.MetadataModelID = ""
+		m.DisplayName = id
+		m.Description = ""
+		if strings.HasPrefix(template.Name, "models/") {
+			m.Name = "models/" + id
+		} else if template.Name != "" {
+			m.Name = id
+		}
+		added = append(added, &m)
+	}
+	return append(models, applyExcludedModels(added, excluded)...)
 }
 
 func applyExcludedModels(models []*ModelInfo, excluded []string) []*ModelInfo {

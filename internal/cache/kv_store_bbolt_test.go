@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MoeForge/moego/ojson"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	homekv "github.com/Anony68/PhoenixProxyAPI/internal/home"
 	"github.com/Anony68/PhoenixProxyAPI/internal/kvstore"
+	"github.com/MoeForge/moego/ojson"
 )
 
 func TestKVStoreBBoltPersistenceAndRouting(t *testing.T) {

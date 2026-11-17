@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Anony68/PhoenixProxyAPI/internal/interfaces"
+	"github.com/Anony68/PhoenixProxyAPI/sdk/api/handlers"
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
-	"github.com/Anony68/PhoenixProxyAPI/internal/interfaces"
-	"github.com/Anony68/PhoenixProxyAPI/sdk/api/handlers"
 )
 
 // Once a terminal payload (completion or failure) has been written

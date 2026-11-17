@@ -120,7 +120,7 @@ management:
   # base-url: "https://proxy.example.com"
 
   # GitHub repository for the management control panel. Accepts a repository URL or releases API URL.
-  panel-github-repository: "https://github.com/router-for-me/Cli-Proxy-API-Management-Center"
+  panel-github-repository: "https://github.com/Anony68/PhoenixProxy-Management-Center"
 
 # API Manager / combo / usage store (default SQLite file under auth-dir).
 # Env overrides: PHOENIX_PROXY_API_MANAGER_DRIVER, PHOENIX_PROXY_API_MANAGER_DSN.
@@ -130,6 +130,30 @@ api-manager:
   # Required when driver is postgres (pgx DSN), for example:
   # dsn: "postgres://user:pass@localhost:5432/phoenix_proxy?sslmode=disable"
   dsn: ""
+
+# Claude Code router (ported from claude-code-router). Rewrites /v1/messages requests whose
+# model is a Claude Code built-in claude-* id to the model for the matched scenario.
+# Targets accept any model id or combo name. Empty targets keep the request model.
+# Models picked with /model in Claude Code are never rewritten.
+# A <CCR-SUBAGENT-MODEL>model-id</CCR-SUBAGENT-MODEL> tag in a subagent prompt selects that
+# model and is stripped from the prompt.
+# Launch Claude Code against this proxy with: phoenix code (install the launcher: curl -fsSL http://<server>:8317/install.sh | sh)
+# claude-code-router:
+#   enabled: true
+#   default: ""                    # claude-* requests no other scenario matched
+#   background: ""                 # claude-*haiku* requests (titles, summaries)
+#   think: ""                      # requests with thinking enabled (type other than disabled)
+#   long-context: ""               # estimated prompt tokens above the threshold
+#   long-context-threshold: 60000
+#   web-search: ""                 # requests carrying a web_search tool
+
+# Optional chatgpt-web browser discovery. An empty executable auto-detects
+# Brave, Chrome, or Chromium; node-binary defaults to "node" on PATH.
+# Profile location and renewal timing are not configurable.
+# chatgpt-web:
+#   browser:
+#     node-binary: node
+#     browser-executable: ""
 
 # Client authentication for the proxy API. These are not upstream provider keys.
 access:
@@ -1250,6 +1274,9 @@ observability:
     # Maximum total size (MB) of log files under the logs directory. When exceeded, the oldest log
     # files are deleted until within the limit. Set to 0 to disable.
     logs-max-total-size-mb: 0
+
+    # Delete log files under the logs directory older than this many hours. Set to 0 to disable.
+    logs-max-age-hours: 0
 
     # Maximum number of error log files retained when request logging is disabled.
     # When exceeded, the oldest error log files are deleted. Default is 10. Set to 0 to disable cleanup.

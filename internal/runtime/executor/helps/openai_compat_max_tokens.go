@@ -3,8 +3,8 @@ package helps
 import (
 	"strings"
 
-	"github.com/MoeForge/moego/ojson"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
+	"github.com/MoeForge/moego/ojson"
 )
 
 // ShouldUseMaxCompletionTokensForModel reports whether the resolved model under an

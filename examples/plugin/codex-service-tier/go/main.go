@@ -39,9 +39,9 @@ import (
 	"sync/atomic"
 	"unsafe"
 
-	"github.com/MoeForge/moego/ojson"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/pluginabi"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/pluginapi"
+	"github.com/MoeForge/moego/ojson"
 	"gopkg.in/yaml.v3"
 )
 

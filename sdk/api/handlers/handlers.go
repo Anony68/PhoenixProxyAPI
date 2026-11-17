@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"reflect"
@@ -14,9 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MoeForge/moego/ojson"
-	"github.com/gin-gonic/gin"
-	"github.com/gorilla/websocket"
+	clientchatgptweb "github.com/Anony68/PhoenixProxyAPI/internal/client/chatgptweb"
 	"github.com/Anony68/PhoenixProxyAPI/internal/interfaces"
 	"github.com/Anony68/PhoenixProxyAPI/internal/logging"
 	"github.com/Anony68/PhoenixProxyAPI/internal/thinking"
@@ -27,6 +26,9 @@ import (
 	coreusage "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/usage"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/config"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/httptransport"
+	"github.com/MoeForge/moego/ojson"
+	"github.com/gin-gonic/gin"
+	"github.com/gorilla/websocket"
 	"golang.org/x/net/context"
 )
 
@@ -311,6 +313,23 @@ func requestExecutionMetadata(ctx context.Context) map[string]any {
 	}
 	if pinnedAuthID := pinnedAuthIDFromContext(ctx); pinnedAuthID != "" {
 		meta[coreexecutor.PinnedAuthMetadataKey] = pinnedAuthID
+	} else if ginCtx != nil && requestPath == "/v1/responses" {
+		raw := originalRequestFromContext(ctx)
+		if len(raw) == 0 {
+			raw = originalRequestFromContext(ginCtx.Request.Context())
+		}
+		if len(raw) == 0 && ginCtx.Request.Body != nil {
+			body, readErr := io.ReadAll(ginCtx.Request.Body)
+			ginCtx.Request.Body = io.NopCloser(bytes.NewReader(body))
+			if readErr == nil {
+				raw = body
+			}
+		}
+		if previousResponseID := strings.TrimSpace(ojson.GetBytesNoCopy(raw, "previous_response_id").String()); previousResponseID != "" {
+			if continuation, ok := clientchatgptweb.DefaultContinuationStore.GetCurrent(previousResponseID); ok && strings.TrimSpace(continuation.AuthID) != "" {
+				meta[coreexecutor.PinnedAuthMetadataKey] = continuation.AuthID
+			}
+		}
 	}
 	if selectedCallback := selectedAuthIDCallbackFromContext(ctx); selectedCallback != nil {
 		meta[coreexecutor.SelectedAuthCallbackMetadataKey] = selectedCallback

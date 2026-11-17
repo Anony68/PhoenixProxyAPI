@@ -6,10 +6,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/fsnotify/fsnotify"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	sdkauth "github.com/Anony68/PhoenixProxyAPI/sdk/auth"
 	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
+	"github.com/fsnotify/fsnotify"
 )
 
 // An external edit is read and queued; when the queue applies it, an in-place rewrite of the

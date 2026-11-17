@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MoeForge/moego/ojson"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/pluginapi"
+	"github.com/MoeForge/moego/ojson"
 )
 
 func TestTavilyClientSearchMockAPI(t *testing.T) {

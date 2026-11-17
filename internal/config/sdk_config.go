@@ -96,6 +96,10 @@ type SDKConfig struct {
 	// ClaudeCode configures Claude Code compatibility behavior.
 	ClaudeCode ClaudeCodeConfig `yaml:"claude-code" json:"claude-code"`
 
+	// ClaudeCodeRouter routes Claude Code's built-in claude-* model requests to configured models
+	// by scenario (ported from claude-code-router).
+	ClaudeCodeRouter ClaudeCodeRouterConfig `yaml:"claude-code-router" json:"claude-code-router"`
+
 	// APIKeys is a list of keys for authenticating clients to this proxy server.
 	APIKeys []string `yaml:"api-keys" json:"api-keys"`
 
@@ -361,6 +365,24 @@ func parseCodexWebSearchResultCacheTTL(raw string) (time.Duration, error) {
 type ClaudeCodeConfig struct {
 	// DisableCloakingModelList disables model ID cloaking in Anthropic model list responses.
 	DisableCloakingModelList bool `yaml:"disable-cloaking-model-list" json:"disable-cloaking-model-list"`
+}
+
+// ClaudeCodeRouterConfig picks the target model for /v1/messages requests whose model is a
+// Claude Code built-in claude-* id. Empty targets leave the request model unchanged.
+type ClaudeCodeRouterConfig struct {
+	Enabled bool `yaml:"enabled" json:"enabled"`
+	// Default serves claude-* requests no other scenario matched.
+	Default string `yaml:"default,omitempty" json:"default,omitempty"`
+	// Background serves claude-*haiku* requests (titles, summaries, quota checks).
+	Background string `yaml:"background,omitempty" json:"background,omitempty"`
+	// Think serves requests with thinking enabled (plan mode, "think" prompts).
+	Think string `yaml:"think,omitempty" json:"think,omitempty"`
+	// LongContext serves requests whose estimated prompt tokens exceed LongContextThreshold.
+	LongContext string `yaml:"long-context,omitempty" json:"long-context,omitempty"`
+	// LongContextThreshold defaults to 60000 tokens when <= 0.
+	LongContextThreshold int `yaml:"long-context-threshold,omitempty" json:"long-context-threshold,omitempty"`
+	// WebSearch serves requests that carry a web_search server tool.
+	WebSearch string `yaml:"web-search,omitempty" json:"web-search,omitempty"`
 }
 
 // StreamingConfig holds server streaming behavior configuration.

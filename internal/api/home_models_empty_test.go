@@ -6,9 +6,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/home"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
+	"github.com/gin-gonic/gin"
 )
 
 func TestDecodeHomeModelsEmptyCatalog(t *testing.T) {

@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/MoeForge/moego/ojson"
 	kimiauth "github.com/Anony68/PhoenixProxyAPI/internal/auth/kimi"
 	translatorcommon "github.com/Anony68/PhoenixProxyAPI/internal/translator/common"
 	cliproxyauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
+	"github.com/MoeForge/moego/ojson"
 )
 
 // ResolveKimiBaseURL resolves the upstream API base URL for Kimi API requests based on auth.

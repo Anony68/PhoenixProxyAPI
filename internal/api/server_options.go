@@ -12,6 +12,7 @@ import (
 	"github.com/Anony68/PhoenixProxyAPI/internal/logging"
 	"github.com/Anony68/PhoenixProxyAPI/internal/pluginhost"
 	"github.com/Anony68/PhoenixProxyAPI/internal/usage"
+	sdkaccess "github.com/Anony68/PhoenixProxyAPI/sdk/access"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/api/handlers"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 	coreusage "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/usage"
@@ -150,11 +151,15 @@ func WithAPIManagerService(svc *apimanager.Service) ServerOption {
 		if svc == nil {
 			apimanageraccess.Register(nil)
 			apimanageraccess.SetQuota(nil)
+			sdkaccess.ClearExclusiveProvider()
 			combo.Register(nil)
 			cfg.comboService = nil
 			return
 		}
 		apimanageraccess.Register(svc)
+		// Only API Manager keys may route inference requests; config access keys
+		// become admin/bootstrap material imported into the store, not routable.
+		sdkaccess.SetExclusiveProvider(apimanageraccess.ProviderType)
 		if db := svc.DB(); db != nil {
 			rec, q := usage.New(db)
 			apimanageraccess.SetQuota(q)
@@ -163,6 +168,7 @@ func WithAPIManagerService(svc *apimanager.Service) ServerOption {
 			comboSvc := combo.NewService(combo.NewStore(db), handlers.ComboModelExists)
 			cfg.comboService = comboSvc
 			combo.Register(comboSvc)
+			rec.StartCostBackfill()
 		}
 	}
 }

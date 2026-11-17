@@ -8,8 +8,8 @@ import (
 
 	cliproxyauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 
-	"github.com/MoeForge/moego/ojson"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
+	"github.com/MoeForge/moego/ojson"
 )
 
 // thinkingSignatureFixtures are signature shapes that survive a JSON round trip

@@ -58,8 +58,8 @@ func (r *Resolver) Resolve(ctx context.Context, model string) (Resolved, bool, e
 	if name == "" {
 		return Resolved{}, false, nil
 	}
-	if strings.HasPrefix(name, "combo/") {
-		name = strings.TrimSpace(strings.TrimPrefix(name, "combo/"))
+	if strings.HasPrefix(name, "combo/") || strings.HasPrefix(name, "phoenix/") {
+		name = strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(name, "combo/"), "phoenix/"))
 		if name == "" {
 			return Resolved{}, false, nil
 		}

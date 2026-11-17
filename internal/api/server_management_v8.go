@@ -3,8 +3,8 @@ package api
 import (
 	"net/http"
 
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/api/handlers/management"
+	"github.com/gin-gonic/gin"
 )
 
 // registerManagementV8Routes defines the v8 contract independently of v0.
@@ -41,6 +41,13 @@ func (s *Server) registerManagementV8Routes() {
 	v8.GET("/observability/logs/requests/:id", s.mgmt.GetRequestLogByID)
 	v8.GET("/observability/usage/api-keys", s.mgmt.GetAPIKeyUsage)
 	v8.GET("/observability/usage/queue", s.mgmt.GetUsageQueue)
+	v8.GET("/observability/usage/analytics", s.mgmt.GetUsageAnalytics)
+	v8.GET("/observability/usage/events", s.mgmt.ListUsageEvents)
+	v8.DELETE("/observability/usage/events", s.mgmt.ClearUsageEvents)
+	v8.GET("/observability/quota/history", s.mgmt.GetQuotaHistory)
+	v8.POST("/observability/quota/history", s.mgmt.PostQuotaSnapshots)
+	v8.GET("/observability/quota/latest", s.mgmt.GetQuotaLatest)
+	v8.POST("/observability/quota/latest", s.mgmt.GetQuotaLatest)
 
 	v8.GET("/credentials", s.mgmt.ListAuthFiles)
 	v8.POST("/credentials", s.mgmt.UploadAuthFileV8)
@@ -67,4 +74,20 @@ func (s *Server) registerManagementV8Routes() {
 	v8.GET("/plugins/:id/quota", s.mgmt.GetPluginQuota)
 	v8.POST("/plugins/:id/quota", s.mgmt.FetchPluginQuota)
 	v8.DELETE("/plugins/:id/quota", s.mgmt.ResetPluginQuota)
+
+	v8.GET("/api-manager/keys", s.mgmt.ListAPIManagerKeys)
+	v8.POST("/api-manager/keys", s.mgmt.CreateAPIManagerKey)
+	v8.GET("/api-manager/keys/:id", s.mgmt.GetAPIManagerKey)
+	v8.PATCH("/api-manager/keys/:id", s.mgmt.PatchAPIManagerKey)
+	v8.POST("/api-manager/keys/:id/revoke", s.mgmt.RevokeAPIManagerKey)
+	v8.POST("/api-manager/keys/:id/regenerate", s.mgmt.RegenerateAPIManagerKey)
+	v8.GET("/api-manager/keys/:id/usage", s.mgmt.GetAPIManagerKeyUsage)
+	v8.GET("/api-manager/keys/:id/secret", s.mgmt.GetAPIManagerKeySecret)
+
+	v8.GET("/api-manager/combos", s.mgmt.ListCombos)
+	v8.POST("/api-manager/combos", s.mgmt.CreateCombo)
+	v8.GET("/api-manager/combos/:id", s.mgmt.GetCombo)
+	v8.PUT("/api-manager/combos/:id", s.mgmt.UpdateCombo)
+	v8.DELETE("/api-manager/combos/:id", s.mgmt.DeleteCombo)
+	v8.POST("/api-manager/combos/:id/dry-run", s.mgmt.DryRunCombo)
 }

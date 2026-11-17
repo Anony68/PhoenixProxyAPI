@@ -10,11 +10,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/gin-gonic/gin"
 	"github.com/Anony68/PhoenixProxyAPI/internal/auth/kimi"
 	"github.com/Anony68/PhoenixProxyAPI/internal/clienterror"
 	coreauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 	"github.com/Anony68/PhoenixProxyAPI/sdk/proxyutil"
+	"github.com/gin-gonic/gin"
 )
 
 const (
@@ -417,6 +417,12 @@ func (h *Handler) StartOAuthV8(c *gin.Context) {
 		h.RequestXAIToken(c)
 	case "devin":
 		h.RequestDevinToken(c)
+	case "cursor":
+		h.RequestCursorToken(c)
+	case "chatgpt-web":
+		h.RequestChatGPTWebToken(c)
+	case "gemini-web":
+		h.RequestGeminiWebToken(c)
 	case "meta":
 		h.RequestMetaToken(c)
 	default:
@@ -534,6 +540,10 @@ func (h *Handler) ImportOAuthV8(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "provider is required"})
 	case "vertex":
 		h.ImportVertexCredential(c)
+	case "cursor":
+		h.ImportCursorToken(c)
+	case "gemini-web":
+		h.ImportGeminiWebCookie(c)
 	default:
 		c.JSON(http.StatusNotFound, gin.H{"error": "provider_not_found"})
 	}

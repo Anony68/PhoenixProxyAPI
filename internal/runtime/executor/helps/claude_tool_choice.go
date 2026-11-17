@@ -3,9 +3,9 @@ package helps
 import (
 	"strings"
 
-	"github.com/MoeForge/moego/ojson"
 	"github.com/Anony68/PhoenixProxyAPI/internal/thinking"
 	"github.com/Anony68/PhoenixProxyAPI/internal/util"
+	"github.com/MoeForge/moego/ojson"
 )
 
 // NormalizeClaudeToolChoice downgrades forced tool use on Claude 5.5 to auto.
