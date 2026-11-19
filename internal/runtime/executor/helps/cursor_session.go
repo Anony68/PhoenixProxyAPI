@@ -7,6 +7,7 @@ package helps
 // of replaying the whole history. Misses fall back to the cold full-history path.
 
 import (
+	"strings"
 	"sync"
 	"time"
 )
@@ -29,6 +30,24 @@ type CursorPendingCall struct {
 	ToolName string
 }
 
+// CursorPendingBuiltinExec maps an OpenAI tool_call_id to a held native exec. The exec was NOT
+// rejected: the client tool's result returns to Cursor as this exec's success on the same
+// stream, so the model never believes its own tool failed and retries it forever.
+type CursorPendingBuiltinExec struct {
+	MsgID                       uint64
+	ExecID                      string
+	Variant                     int
+	Path                        string
+	Command                     string
+	WorkingDir                  string
+	FileText                    string
+	Pattern                     string
+	OutputMode                  string
+	URL                         string
+	ReadRange                   *CursorReadRange
+	ReturnFileContentAfterWrite bool
+}
+
 type cursorSessionState int
 
 const (
@@ -45,11 +64,12 @@ type CursorSession struct {
 	Conn           CursorSessionConn
 	Blobs          map[string][]byte
 
-	pending      map[string]CursorPendingCall
-	state        cursorSessionState
-	lastActivity time.Time
-	stopTimer    func() bool
-	timerGen     uint64
+	pending        map[string]CursorPendingCall
+	pendingBuiltin map[string]CursorPendingBuiltinExec
+	state          cursorSessionState
+	lastActivity   time.Time
+	stopTimer      func() bool
+	timerGen       uint64
 }
 
 // CursorSessionManager holds sessions keyed by conversation id.
@@ -118,7 +138,7 @@ func (m *CursorSessionManager) FindByToolCallIDs(ids []string) *CursorSession {
 
 // Open registers a new running session, closing any previous one for the conversation.
 func (m *CursorSessionManager) Open(conversationID string, conn CursorSessionConn, blobs map[string][]byte) *CursorSession {
-	s := &CursorSession{ConversationID: conversationID, Conn: conn, Blobs: blobs, pending: map[string]CursorPendingCall{}, state: cursorSessionRunning}
+	s := &CursorSession{ConversationID: conversationID, Conn: conn, Blobs: blobs, pending: map[string]CursorPendingCall{}, pendingBuiltin: map[string]CursorPendingBuiltinExec{}, state: cursorSessionRunning}
 	m.mu.Lock()
 	s.lastActivity = m.now()
 	var toClose []CursorSessionConn
@@ -149,17 +169,43 @@ func (m *CursorSessionManager) AddPending(s *CursorSession, toolCallID string, c
 	m.mu.Unlock()
 }
 
-// HasPending reports whether toolCallID is pending on s.
+// AddPendingBuiltin records a held built-in exec the model is waiting on.
+func (m *CursorSessionManager) AddPendingBuiltin(s *CursorSession, toolCallID string, call CursorPendingBuiltinExec) {
+	m.mu.Lock()
+	if s.state != cursorSessionClosed {
+		s.pendingBuiltin[toolCallID] = call
+	}
+	m.mu.Unlock()
+}
+
+// HasPending reports whether toolCallID is pending on s (MCP or held built-in).
 func (m *CursorSessionManager) HasPending(s *CursorSession, toolCallID string) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	_, ok := s.pending[toolCallID]
+	if _, ok := s.pending[toolCallID]; ok {
+		return true
+	}
+	_, ok := s.pendingBuiltin[toolCallID]
 	return ok
 }
 
 // SendToolResult writes an MCP result for a pending tool call on the open
 // stream. It returns false when the id is not pending or the write fails.
 func (m *CursorSessionManager) SendToolResult(s *CursorSession, toolCallID, content string, isError bool) bool {
+	m.mu.Lock()
+	if s.state == cursorSessionClosed {
+		m.mu.Unlock()
+		return false
+	}
+	builtin, isBuiltin := s.pendingBuiltin[toolCallID]
+	if isBuiltin {
+		delete(s.pendingBuiltin, toolCallID)
+		s.lastActivity = m.now()
+	}
+	m.mu.Unlock()
+	if isBuiltin {
+		return writeCursorBuiltinResult(s.Conn, builtin, content, isError)
+	}
 	m.mu.Lock()
 	call, ok := s.pending[toolCallID]
 	if !ok || s.state == cursorSessionClosed {
@@ -223,6 +269,7 @@ func (m *CursorSessionManager) closeLocked(s *CursorSession) []CursorSessionConn
 	s.state = cursorSessionClosed
 	m.stopTimerLocked(s)
 	s.pending = map[string]CursorPendingCall{}
+	s.pendingBuiltin = map[string]CursorPendingBuiltinExec{}
 	if m.sessions[s.ConversationID] == s {
 		delete(m.sessions, s.ConversationID)
 	}
@@ -273,4 +320,42 @@ func closeConns(conns []CursorSessionConn) {
 	for _, c := range conns {
 		c.Close()
 	}
+}
+
+// writeCursorBuiltinResult encodes the client tool output as the held exec's typed result.
+func writeCursorBuiltinResult(conn CursorSessionConn, call CursorPendingBuiltinExec, content string, isError bool) bool {
+	var frame []byte
+	switch call.Variant {
+	case CursorExecRead:
+		if !isError && LooksLikeCursorFileNotFound(content) {
+			frame = EncodeCursorExecReadFileNotFound(call.MsgID, call.ExecID, call.Path)
+		} else {
+			frame = EncodeCursorExecReadSuccess(call.MsgID, call.ExecID, call.Path, content, call.ReadRange)
+		}
+	case CursorExecGrep:
+		frame = EncodeCursorExecGrepSuccess(call.MsgID, call.ExecID, call.Pattern, call.Path, content, call.OutputMode)
+	case CursorExecLs:
+		frame = EncodeCursorExecLsSuccess(call.MsgID, call.ExecID, call.Path, content)
+	case CursorExecWrite:
+		writeFailed := isError || strings.HasPrefix(strings.ToLower(strings.TrimLeft(content, " \t\r\n")), "error:")
+		if writeFailed {
+			frame = EncodeCursorExecWriteError(call.MsgID, call.ExecID, call.Path)
+		} else {
+			frame = EncodeCursorExecWriteSuccess(call.MsgID, call.ExecID, call.Path, call.FileText, call.ReturnFileContentAfterWrite)
+		}
+	case CursorExecFetch:
+		frame = EncodeCursorExecFetchSuccess(call.MsgID, call.ExecID, call.URL, content)
+	case CursorExecShellStream:
+		frame = EncodeCursorExecShellStreamResult(call.MsgID, call.ExecID, content, call.WorkingDir)
+	case CursorExecMiniSweBash:
+		frame = EncodeCursorExecShellSuccess(call.MsgID, call.ExecID, call.Command, call.WorkingDir, content, cursorECMMiniSweBashResult)
+	case CursorExecShell:
+		frame = EncodeCursorExecShellSuccess(call.MsgID, call.ExecID, call.Command, call.WorkingDir, content, CursorExecShell)
+	default:
+		return false
+	}
+	if len(frame) == 0 {
+		return false
+	}
+	return conn.Write(frame) == nil
 }

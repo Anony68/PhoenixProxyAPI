@@ -143,14 +143,17 @@ func (e *CursorExecutor) CountTokens(_ context.Context, _ *cliproxyauth.Auth, re
 
 // cursorRequest is a request translated to OpenAI chat with payload rules applied.
 type cursorRequest struct {
-	openAIBody        []byte
-	parsed            ojson.Result
-	tools             ojson.Result
-	conversationID    string
-	hasConversationID bool
-	bridgeTools       []helps.CursorBridgeTool
-	platform          string
-	todoHistory       []helps.CursorTodoHistoryItem
+	openAIBody     []byte
+	parsed         ojson.Result
+	tools          ojson.Result
+	conversationID string
+	// wireConversationID is the session-stable id Cursor sees for prompt-cache affinity;
+	// conversationID stays the per-request session-manager key.
+	wireConversationID string
+	hasConversationID  bool
+	bridgeTools        []helps.CursorBridgeTool
+	platform           string
+	todoHistory        []helps.CursorTodoHistoryItem
 }
 
 func (e *CursorExecutor) translate(ctx context.Context, req cliproxyexecutor.Request, opts cliproxyexecutor.Options, baseModel string, stream bool) (*cursorRequest, error) {
@@ -180,6 +183,9 @@ func (e *CursorExecutor) translate(ctx context.Context, req cliproxyexecutor.Req
 	}
 	r := &cursorRequest{openAIBody: body, parsed: parsed, tools: tools, conversationID: parsed.Get("conversation_id").String()}
 	r.hasConversationID = r.conversationID != ""
+	if wireID := helps.CursorWireConversationID(parsed, util.SessionIDFromContext(ctx)); wireID != "" {
+		r.wireConversationID = wireID
+	}
 	r.bridgeTools = helps.CursorBridgeTools(tools, parsed.Get("tool_choice"))
 	r.platform = helps.InferCursorClientPlatform(parsed.Get("messages"))
 	r.todoHistory = helps.ExtractCursorTodoHistory(parsed.Get("messages"))
@@ -211,10 +217,14 @@ func (r *cursorRequest) buildFrame(ctx context.Context) ([]byte, map[string][]by
 	}
 	blobs := map[string][]byte{}
 	userText := helps.BuildCursorUserText(r.parsed, r.tools.IsArray())
+	conversationID := r.wireConversationID
+	if conversationID == "" {
+		conversationID = r.conversationID
+	}
 	frame := helps.EncodeCursorRunRequest(helps.CursorRunInput{
 		Model:          r.parsed.Get("model").String(),
 		UserText:       userText,
-		ConversationID: r.conversationID,
+		ConversationID: conversationID,
 		Tools:          r.tools,
 		Images:         images,
 		Blobs:          blobs,
@@ -386,7 +396,14 @@ func (e *CursorExecutor) start(ctx context.Context, auth *cliproxyauth.Auth, r *
 	messages := r.parsed.Get("messages").Array()
 	sessions := helps.CursorSessions
 	var session *helps.CursorSession
-	if len(messages) > 0 && messages[len(messages)-1].Get("role").String() == "tool" {
+	isToolFollowUp := false
+	for _, m := range messages {
+		if m.Get("role").String() == "tool" && m.Get("tool_call_id").String() != "" {
+			isToolFollowUp = true
+			break
+		}
+	}
+	if isToolFollowUp {
 		session = sessions.Acquire(r.conversationID)
 		if session == nil && !r.hasConversationID {
 			var ids []string
@@ -414,6 +431,20 @@ func (e *CursorExecutor) start(ctx context.Context, auth *cliproxyauth.Auth, r *
 				break
 			}
 			matched++
+		}
+		// The translator also embeds <tool_result> XML in user messages. Those never appear
+		// as role:"tool", so send any id still pending.
+		if !failed {
+			for _, embedded := range helps.ExtractEmbeddedCursorToolResults(r.parsed.Get("messages")) {
+				if !sessions.HasPending(session, embedded.ToolCallID) {
+					continue
+				}
+				if !sessions.SendToolResult(session, embedded.ToolCallID, embedded.Result, false) {
+					failed = true
+					break
+				}
+				matched++
+			}
 		}
 		conn, ok := session.Conn.(*cursorConn)
 		if matched > 0 && !failed && ok {
@@ -471,7 +502,11 @@ func (run *cursorRun) finish(turn *cursorTurn, err error) {
 	for id, call := range turn.pending {
 		sessions.AddPending(run.session, id, call)
 	}
-	sessions.Release(run.session, err == nil && turn.endReason == cursorEndReasonToolCalls && len(turn.pending) > 0 && !turn.coldResume)
+	for id, call := range turn.pendingBuiltin {
+		sessions.AddPendingBuiltin(run.session, id, call)
+	}
+	held := len(turn.pending) > 0 || len(turn.pendingBuiltin) > 0
+	sessions.Release(run.session, err == nil && turn.endReason == cursorEndReasonToolCalls && held && !turn.coldResume)
 }
 
 // cursorErrorFromJSON maps a Connect JSON error ({"error":{"code","message"}}) to an HTTP status.
@@ -532,23 +567,45 @@ type cursorTurn struct {
 	bridgeTools     []helps.CursorBridgeTool
 	platform        string
 	todoHistory     []helps.CursorTodoHistoryItem
-	// coldResume marks a bridged built-in call: its result cannot resume on this stream.
-	coldResume   bool
-	timedOut     atomic.Bool
-	resetTimeout func()
+	// coldResume marks a bridged built-in call whose result cannot resume on this stream.
+	coldResume bool
+	// pendingBuiltin holds native execs kept open for a client tool result, answered as the
+	// exec's success on this stream instead of a rejection (OmniRoute pendingBuiltinExecs).
+	pendingBuiltin map[string]helps.CursorPendingBuiltinExec
+	// toolActivitySinceText guards the composer KV-after-text terminator: a KV checkpoint after
+	// an internal or streaming tool call is a save, not the end of the turn.
+	toolActivitySinceText bool
+	// unknownExecVariant records an exec this build cannot answer; an idle watchdog fails the
+	// turn fast instead of burning the full safety timeout on heartbeats.
+	unknownExecVariant int
+	unknownIdleTimer   *time.Timer
+	scrubber           *helps.CursorNarrationScrubber
+	timedOut           atomic.Bool
+	truncatedByTimeout bool
+	resetTimeout       func()
 }
 
 func newCursorTurn(model string, emit func([]byte)) *cursorTurn {
 	return &cursorTurn{
-		id:       fmt.Sprintf("chatcmpl-cursor-%d", time.Now().UnixMilli()),
-		created:  time.Now().Unix(),
-		model:    model,
-		composer: helps.IsCursorComposerModel(model),
-		emit:     emit,
-		pending:  map[string]helps.CursorPendingCall{},
-		acked:    map[string]bool{},
-		blobs:    map[string][]byte{},
+		id:             fmt.Sprintf("chatcmpl-cursor-%d", time.Now().UnixMilli()),
+		created:        time.Now().Unix(),
+		model:          model,
+		composer:       helps.IsCursorComposerModel(model),
+		emit:           emit,
+		pending:        map[string]helps.CursorPendingCall{},
+		acked:          map[string]bool{},
+		blobs:          map[string][]byte{},
+		pendingBuiltin: map[string]helps.CursorPendingBuiltinExec{},
 	}
+}
+
+// initScrubber wires the narration holdback machine; recovered calls become structured calls.
+func (t *cursorTurn) initScrubber() {
+	t.scrubber = helps.NewCursorNarrationScrubber(func(tc helps.CursorNarratedToolCall) {
+		idx := len(t.toolCalls)
+		t.toolCalls = append(t.toolCalls, cursorToolCall{ID: tc.ID, Name: tc.Name, Arguments: tc.Arguments})
+		t.chunk(map[string]any{"tool_calls": []any{map[string]any{"index": idx, "id": tc.ID, "type": "function", "function": map[string]any{"name": tc.Name, "arguments": tc.Arguments}}}}, nil)
+	})
 }
 
 func (t *cursorTurn) chunk(delta map[string]any, finish any) {
@@ -651,6 +708,11 @@ func (t *cursorTurn) handleFrame(flags byte, payload []byte, write func([]byte) 
 		return
 	}
 	logCursorFrame(flags, len(payload), msg)
+	if id, variant, ok := helps.DecodeCursorInteractionQuery(payload); ok {
+		if response := helps.EncodeCursorInteractionResponse(id, variant); response != nil {
+			t.reply(fmt.Sprintf("interaction_response(variant=%d)", variant), response, write)
+		}
+	}
 	if kv := msg.KV; kv != nil {
 		key := fmt.Sprintf("%x", kv.BlobID)
 		if !kv.Get {
@@ -678,18 +740,29 @@ func (t *cursorTurn) handleFrame(flags byte, payload []byte, write func([]byte) 
 				log.Debugf("cursor executor: mcp tool call surfaced (exec msg %d)", ev.MsgID)
 			default:
 				// Cursor often picks its native Shell/Read even when client tools exist.
-				// Reject upstream, and surface a schema-compatible client call when possible.
+				// Held kinds keep the exec open and answer it with the client tool result;
+				// other kinds are rejected upstream and cold-resumed.
 				bridge := helps.BridgeCursorBuiltinTool(ev, t.bridgeTools, t.platform)
-				if rejection := helps.EncodeCursorExecRejection(ev, helps.CursorBuiltinToolRejectReason); rejection != nil {
-					t.reply(fmt.Sprintf("exec_rejection(variant=%d)", ev.Variant), rejection, write)
-				} else {
-					log.Debugf("cursor executor: no reply for unknown exec variant %d (msg %d)", ev.Variant, ev.MsgID)
+				held := bridge != nil && helps.CursorHeldExecVariant(ev.Variant)
+				if !held {
+					if rejection := helps.EncodeCursorExecRejection(ev, helps.CursorBuiltinToolRejectReason); rejection != nil {
+						t.reply(fmt.Sprintf("exec_rejection(variant=%d)", ev.Variant), rejection, write)
+					} else if bridge == nil {
+						log.Debugf("cursor executor: no reply for unknown exec variant %d (msg %d)", ev.Variant, ev.MsgID)
+						t.unknownExecVariant = ev.Variant
+					}
 				}
 				if bridge != nil {
-					t.addStructuredCall(bridge.ToolName, bridge.Arguments)
-					t.coldResume = true
-					t.endReason = cursorEndReasonToolCalls
-					log.Debugf("cursor executor: bridged native exec variant %d to client tool", ev.Variant)
+					id := t.addStructuredCall(bridge.ToolName, bridge.Arguments)
+					if held {
+						t.pendingBuiltin[id] = helps.CursorPendingBuiltinExecFromEvent(ev)
+						t.endReason = cursorEndReasonToolCalls
+						log.Debugf("cursor executor: bridged native exec variant %d to client tool (held)", ev.Variant)
+					} else {
+						t.coldResume = true
+						t.endReason = cursorEndReasonToolCalls
+						log.Debugf("cursor executor: bridged native exec variant %d to client tool", ev.Variant)
+					}
 				}
 			}
 		}
@@ -713,13 +786,23 @@ func (t *cursorTurn) handleFrame(flags byte, payload []byte, write func([]byte) 
 				continue
 			}
 			t.receivedText = true
-			t.content.WriteString(d.Text)
-			t.chunk(map[string]any{"content": d.Text}, nil)
+			t.toolActivitySinceText = false
+			if t.scrubber != nil {
+				safe := t.scrubber.Feed(d.Text)
+				t.content.WriteString(safe)
+				if safe != "" {
+					t.chunk(map[string]any{"content": safe}, nil)
+				}
+			} else {
+				t.content.WriteString(d.Text)
+				t.chunk(map[string]any{"content": d.Text}, nil)
+			}
 		case helps.CursorDeltaThinking:
 			if d.Text == "" {
 				continue
 			}
 			t.receivedText = true
+			t.toolActivitySinceText = false
 			t.thinking.WriteString(d.Text)
 			if !t.composer {
 				t.chunk(map[string]any{"reasoning_content": d.Text}, nil)
@@ -742,6 +825,14 @@ func (t *cursorTurn) handleFrame(flags byte, payload []byte, write func([]byte) 
 			}
 		case helps.CursorDeltaTokens:
 			t.tokens += d.Tokens
+		case helps.CursorDeltaToolCallStarted:
+			t.toolActivitySinceText = true
+		case helps.CursorDeltaUnknown:
+			// Field 7 is partial_tool_call: it streams a tool call before tool_call_started,
+			// and Cursor can save KV blobs in between.
+			if d.Field == 7 {
+				t.toolActivitySinceText = true
+			}
 		case helps.CursorDeltaTurnEnded:
 			if t.endReason != cursorEndReasonToolCalls {
 				t.endReason = cursorEndReasonTurnEnded
@@ -753,7 +844,7 @@ func (t *cursorTurn) handleFrame(flags byte, payload []byte, write func([]byte) 
 		case helps.CursorDeltaKV:
 			// For composer models a KV checkpoint after text marks the end of a plain reply;
 			// other models may still send a tool call after it.
-			if t.composer && t.receivedText && t.endReason != cursorEndReasonToolCalls {
+			if t.composer && t.receivedText && !t.toolActivitySinceText && t.endReason != cursorEndReasonToolCalls {
 				t.endReason = cursorEndReasonTurnEnded
 			}
 		}
@@ -762,6 +853,12 @@ func (t *cursorTurn) handleFrame(flags byte, payload []byte, write func([]byte) 
 
 // drive reads frames until the turn ends, the stream closes, or ctx is cancelled.
 func (t *cursorTurn) drive(ctx context.Context, body io.Reader, write func([]byte) error) error {
+	t.initScrubber()
+	defer func() {
+		if t.unknownIdleTimer != nil {
+			t.unknownIdleTimer.Stop()
+		}
+	}()
 	for t.endReason == "" {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -773,6 +870,13 @@ func (t *cursorTurn) drive(ctx context.Context, body io.Reader, write func([]byt
 				return errCtx
 			}
 			if t.timedOut.Load() {
+				// A timeout after partial output finishes the turn gracefully with
+				// finish_reason "length" instead of an error (#14727).
+				if t.content.Len() > 0 || t.thinking.Len() > 0 || len(t.toolCalls) > 0 {
+					t.truncatedByTimeout = true
+					t.endReason = cursorEndReasonServerDone
+					break
+				}
 				return statusErr{code: http.StatusGatewayTimeout, msg: "cursor-agent stream timed out"}
 			}
 			if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
@@ -790,14 +894,53 @@ func (t *cursorTurn) drive(ctx context.Context, body io.Reader, write func([]byt
 			t.resetTimeout()
 		}
 		t.handleFrame(flags, payload, write)
+		if t.unknownExecVariant != 0 && t.unknownIdleTimer == nil {
+			// Cursor waits for a reply that will never come; fail fast with the variant
+			// named instead of burning the full safety timeout on heartbeats.
+			variant := t.unknownExecVariant
+			t.unknownIdleTimer = time.AfterFunc(15*time.Second, func() {
+				t.upstreamErr = statusErr{code: http.StatusBadGateway, msg: fmt.Sprintf("cursor-agent sent an exec variant this build cannot answer (field %d); the turn stalled waiting for a reply", variant)}
+				t.endReason = cursorEndReasonServerDone
+			})
+		}
 	}
 	if t.upstreamErr != nil {
 		return t.upstreamErr
 	}
+	t.finalizeNarration()
 	if t.content.Len() == 0 && t.thinking.Len() == 0 && len(t.toolCalls) == 0 && t.endReason != cursorEndReasonToolCalls {
 		return statusErr{code: http.StatusBadGateway, msg: "cursor returned an empty response"}
 	}
 	return nil
+}
+
+// finalizeNarration flushes held-back prose, then recovers and scrubs dialect text. Recovery
+// synthesizes a structured call when none was emitted; the scrub always runs so narration echo
+// alongside a real structured call never re-enters history (OmniRoute applyKimiToolCallRecovery).
+func (t *cursorTurn) finalizeNarration() {
+	if t.scrubber != nil {
+		if rest := t.scrubber.Finish(); rest != "" {
+			t.content.WriteString(rest)
+			t.chunk(map[string]any{"content": rest}, nil)
+		}
+	}
+	if t.content.Len() == 0 {
+		return
+	}
+	if len(t.toolCalls) == 0 {
+		if content, call := helps.RecoverCursorToolCallNarration(t.content.String()); call != nil {
+			t.content.Reset()
+			t.content.WriteString(content)
+			t.toolCalls = append(t.toolCalls, cursorToolCall{ID: call.ID, Name: call.Name, Arguments: call.Arguments})
+			if t.endReason == "" || t.endReason == cursorEndReasonTurnEnded {
+				t.endReason = cursorEndReasonToolCalls
+			}
+		}
+	}
+	if scrubbed, changed := helps.ScrubCursorNarrationText(t.content.String()); changed {
+		t.content.Reset()
+		t.content.WriteString(scrubbed)
+	}
 }
 
 // composerFallback parses inline tool calls from the full composer reply when
@@ -819,6 +962,9 @@ func (t *cursorTurn) composerFallback() {
 func (t *cursorTurn) finishReason() string {
 	if len(t.toolCalls) > 0 {
 		return "tool_calls"
+	}
+	if t.truncatedByTimeout {
+		return "length"
 	}
 	return "stop"
 }

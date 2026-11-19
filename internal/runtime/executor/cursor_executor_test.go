@@ -218,20 +218,19 @@ func TestCursorTurnNativeShellBridgesToClientTool(t *testing.T) {
 	if err := turn.drive(context.Background(), &stream, func(b []byte) error { writes = append(writes, b); return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if len(writes) != 2 {
-		t.Fatalf("writes = %d, want request_context ack + shell rejection", len(writes))
+	if len(writes) != 1 {
+		t.Fatalf("writes = %d, want request_context ack only (shell exec is held open)", len(writes))
 	}
 	_, ack, _ := helps.ReadCursorConnectFrame(bytes.NewReader(writes[0]))
 	_, wantAck, _ := helps.ReadCursorConnectFrame(bytes.NewReader(helps.EncodeCursorRequestContextAck(1, "ctx")))
 	if !bytes.Equal(ack, wantAck) {
 		t.Fatal("request_context ack shape mismatch")
 	}
-	wantRejection := helps.EncodeCursorExecRejection(&helps.CursorExecEvent{Variant: helps.CursorExecShell, MsgID: 2, ExecID: "sh1", Command: "ls -la", WorkingDir: "/repo"}, helps.CursorBuiltinToolRejectReason)
-	if !bytes.Equal(writes[1], wantRejection) {
-		t.Fatal("shell rejection shape mismatch")
-	}
-	if turn.endReason != cursorEndReasonToolCalls || !turn.coldResume || len(turn.toolCalls) != 1 {
+	if turn.endReason != cursorEndReasonToolCalls || turn.coldResume || len(turn.toolCalls) != 1 {
 		t.Fatalf("turn end=%s cold=%v calls=%+v", turn.endReason, turn.coldResume, turn.toolCalls)
+	}
+	if len(turn.pendingBuiltin) != 1 {
+		t.Fatalf("held builtin execs = %d, want 1", len(turn.pendingBuiltin))
 	}
 	if c := turn.toolCalls[0]; c.Name != "bash" || c.Arguments != `{"command":"ls -la"}` {
 		t.Fatalf("bridged call = %+v", c)

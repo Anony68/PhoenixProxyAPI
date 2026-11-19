@@ -35,6 +35,11 @@ type CursorTodoHistoryItem struct {
 const cursorBridgeDescription = "Run Cursor-requested shell command"
 
 var (
+	cursorGrepToolNames    = []string{"grep", "search", "ripgrep", "grep_search", "codebase_search", "file_search", "search_file", "search_code", "search_files", "content_search", "find_in_files"}
+	cursorLsToolNames      = []string{"glob", "ls", "list", "list_dir", "list_directory", "listfiles", "list_files", "find_files", "file_search", "dir"}
+	cursorWriteToolNames   = []string{"write", "write_file", "create_file", "edit_file", "apply_patch", "patch", "str_replace", "create", "save_file"}
+	cursorFetchToolNames   = []string{"webfetch", "web_fetch", "http_get", "download", "browse", "web_search", "search_web"}
+	cursorReadToolNames    = []string{"read", "read_file", "view", "cat", "open", "readlines", "read_file_range", "file_read", "get_file"}
 	cursorDirectShellNames = []string{"bash", "shell", "run_terminal_cmd"}
 	cursorTodoWriteNames   = []string{"todowrite", "todo_write"}
 	cursorRootSchemaKeys   = keySet("$schema", "$id", "$comment", "title", "description", "type", "properties", "required", "additionalProperties")
@@ -198,6 +203,180 @@ func propertyAcceptsString(v any, actual string) bool {
 	return found
 }
 
+var cursorIntegerPropertyKeys = keySet(append([]string{"type", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"}, cursorAnnotationKeys...)...)
+
+// propertyAcceptsInteger matches OmniRoute: only a plain integer/number property whose bounds
+// contain value.
+func propertyAcceptsInteger(v any, value int64) bool {
+	m, ok := v.(map[string]any)
+	if !ok || !hasOnlyKeys(m, cursorIntegerPropertyKeys) {
+		return false
+	}
+	if m["type"] != "integer" && m["type"] != "number" {
+		return false
+	}
+	for _, key := range []string{"minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"} {
+		raw, exists := m[key]
+		if !exists {
+			continue
+		}
+		bound, okB := raw.(float64)
+		if !okB {
+			return false
+		}
+		switch key {
+		case "minimum":
+			if float64(value) < bound {
+				return false
+			}
+		case "maximum":
+			if float64(value) > bound {
+				return false
+			}
+		case "exclusiveMinimum":
+			if float64(value) <= bound {
+				return false
+			}
+		case "exclusiveMaximum":
+			if float64(value) >= bound {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// nonCursorGenericToolNames are short names other clients own; never bridge onto them.
+var nonCursorGenericToolNames = map[string]bool{"exec": true, "run": true, "command": true, "update": true, "edit": true, "fetch": true}
+
+// bridgeSingleShapeCandidate tries tryBridge on every declared tool and adopts the result only
+// when exactly one tool expresses the request. Zero matches means unsupported schema, two or
+// more means ambiguous intent: both fail closed (OmniRoute parity).
+func bridgeSingleShapeCandidate(tools []CursorBridgeTool, tryBridge func(CursorBridgeTool) *CursorBridgeCall) *CursorBridgeCall {
+	var match *CursorBridgeCall
+	for _, t := range tools {
+		if nonCursorGenericToolNames[strings.ToLower(t.Name)] {
+			continue
+		}
+		if call := tryBridge(t); call != nil {
+			if match != nil {
+				return nil
+			}
+			match = call
+		}
+	}
+	return match
+}
+
+// singleToolReadBridge shape-matches one tool for exec_read, including the optional range.
+func singleToolReadBridge(t CursorBridgeTool, ev *CursorExecEvent) *CursorBridgeCall {
+	s := objectSchema(t.Schema)
+	if s == nil {
+		return nil
+	}
+	props := schemaProps(s)
+	pathKey := selectProperty(s, props, []string{"filePath", "path", "file_path"}, "string")
+	if pathKey == "" {
+		return nil
+	}
+	args := &orderedArgs{values: map[string]any{}}
+	args.set(pathKey, ev.Path)
+	for _, entry := range []struct {
+		key   string
+		value *int64
+	}{{"offset", ev.Offset}, {"limit", ev.Limit}} {
+		if entry.value == nil {
+			continue
+		}
+		if !propertyAcceptsInteger(props[entry.key], *entry.value) {
+			return nil
+		}
+		args.set(entry.key, *entry.value)
+	}
+	if hasAllRequired(s, args) {
+		return &CursorBridgeCall{ToolName: t.Name, Arguments: args.json()}
+	}
+	return nil
+}
+
+func singleToolGrepBridge(t CursorBridgeTool, ev *CursorExecEvent) *CursorBridgeCall {
+	switch ev.OutputMode {
+	case "", "content", "files_with_matches", "count":
+	default:
+		return nil
+	}
+	if objectSchema(t.Schema) == nil {
+		return nil
+	}
+	if strings.TrimSpace(ev.Pattern) == "" {
+		if strings.TrimSpace(ev.Glob) == "" {
+			return nil
+		}
+		// File search only maps onto tools with ls semantics, not content grep tools.
+		if !namedTool(t, cursorLsToolNames) {
+			return nil
+		}
+	}
+	var call *CursorBridgeCall
+	if strings.TrimSpace(ev.Pattern) == "" {
+		call = grepBridge(&CursorExecEvent{Variant: CursorExecGrep, Glob: ev.Glob, Path: ev.Path}, []CursorBridgeTool{t})
+	} else {
+		call = grepBridge(&CursorExecEvent{Variant: CursorExecGrep, Pattern: ev.Pattern, Path: ev.Path, Glob: ev.Glob}, []CursorBridgeTool{t})
+	}
+	return call
+}
+
+func namedTool(t CursorBridgeTool, names []string) bool {
+	lower := strings.ToLower(t.Name)
+	for _, n := range names {
+		if lower == n {
+			return true
+		}
+	}
+	return false
+}
+
+func singleToolLsBridge(t CursorBridgeTool, ev *CursorExecEvent) *CursorBridgeCall {
+	return lsBridge(ev, []CursorBridgeTool{t})
+}
+
+func singleToolWriteBridge(t CursorBridgeTool, ev *CursorExecEvent) *CursorBridgeCall {
+	return writeBridge(ev, []CursorBridgeTool{t})
+}
+
+func singleToolFetchBridge(t CursorBridgeTool, ev *CursorExecEvent) *CursorBridgeCall {
+	return fetchBridge(ev, []CursorBridgeTool{t})
+}
+
+// singleToolDirectShellBridge shape-matches one tool for exec_shell*, including an optional
+// timeout property (ms) when Cursor sent one.
+func singleToolDirectShellBridge(t CursorBridgeTool, ev *CursorExecEvent) *CursorBridgeCall {
+	s := objectSchema(t.Schema)
+	if s == nil {
+		return nil
+	}
+	props := schemaProps(s)
+	commandKey := selectProperty(s, props, []string{"command", "cmd"}, "string")
+	if commandKey == "" {
+		return nil
+	}
+	args := &orderedArgs{values: map[string]any{}}
+	args.set(commandKey, ev.Command)
+	if cwdKey := selectProperty(s, props, cursorCwdNames, "string"); cwdKey != "" && ev.WorkingDir != "" {
+		args.set(cwdKey, ev.WorkingDir)
+	}
+	if timeoutKey := selectProperty(s, props, []string{"timeout"}, "number"); timeoutKey != "" && ev.Timeout > 0 {
+		args.set(timeoutKey, ev.Timeout)
+	}
+	if propertySupports(props["description"], "string") {
+		args.set("description", cursorBridgeDescription)
+	}
+	if hasAllRequired(s, args) {
+		return &CursorBridgeCall{ToolName: t.Name, Arguments: args.json()}
+	}
+	return nil
+}
+
 func namedBridgeTools(tools []CursorBridgeTool, names []string) []CursorBridgeTool {
 	var out []CursorBridgeTool
 	for _, name := range names {
@@ -289,7 +468,7 @@ func ptySpawnBridge(ev *CursorExecEvent, tools []CursorBridgeTool, platform stri
 }
 
 func readBridge(ev *CursorExecEvent, tools []CursorBridgeTool) *CursorBridgeCall {
-	for _, t := range namedBridgeTools(tools, []string{"read", "read_file"}) {
+	for _, t := range namedBridgeTools(tools, cursorReadToolNames) {
 		s := objectSchema(t.Schema)
 		if s == nil {
 			continue
@@ -308,14 +487,176 @@ func readBridge(ev *CursorExecEvent, tools []CursorBridgeTool) *CursorBridgeCall
 	return nil
 }
 
-// BridgeCursorBuiltinTool maps a native Read/Shell request onto a declared
+// grepBridge maps exec_grep onto a declared search tool. An empty pattern with a glob is
+// Cursor's file search, so it maps onto a list tool instead (OmniRoute parity).
+func grepBridge(ev *CursorExecEvent, tools []CursorBridgeTool) *CursorBridgeCall {
+	switch ev.OutputMode {
+	case "", "content", "files_with_matches", "count":
+	default:
+		return nil
+	}
+	if strings.TrimSpace(ev.Pattern) == "" {
+		if strings.TrimSpace(ev.Glob) == "" {
+			return nil
+		}
+		for _, t := range namedBridgeTools(tools, cursorLsToolNames) {
+			s := objectSchema(t.Schema)
+			if s == nil {
+				continue
+			}
+			props := schemaProps(s)
+			patternKey := selectProperty(s, props, []string{"pattern", "glob"}, "string")
+			if patternKey == "" {
+				continue
+			}
+			args := &orderedArgs{values: map[string]any{}}
+			args.set(patternKey, ev.Glob)
+			if pathKey := selectProperty(s, props, []string{"path", "dir", "directory"}, "string"); pathKey != "" && ev.Path != "" {
+				args.set(pathKey, ev.Path)
+			}
+			if hasAllRequired(s, args) {
+				return &CursorBridgeCall{ToolName: t.Name, Arguments: args.json()}
+			}
+		}
+		return nil
+	}
+	for _, t := range namedBridgeTools(tools, cursorGrepToolNames) {
+		s := objectSchema(t.Schema)
+		if s == nil {
+			continue
+		}
+		props := schemaProps(s)
+		patternKey := selectProperty(s, props, []string{"pattern", "query", "regex"}, "string")
+		if patternKey == "" {
+			continue
+		}
+		args := &orderedArgs{values: map[string]any{}}
+		args.set(patternKey, ev.Pattern)
+		if pathKey := selectProperty(s, props, []string{"path", "dir", "directory"}, "string"); pathKey != "" && ev.Path != "" {
+			args.set(pathKey, ev.Path)
+		}
+		if globKey := selectProperty(s, props, []string{"include", "glob", "filePattern"}, "string"); globKey != "" && ev.Glob != "" {
+			args.set(globKey, ev.Glob)
+		}
+		if hasAllRequired(s, args) {
+			return &CursorBridgeCall{ToolName: t.Name, Arguments: args.json()}
+		}
+	}
+	return nil
+}
+
+// lsBridge maps exec_ls onto a declared list/glob tool. A pattern, when the schema has one,
+// lists everything under the path.
+func lsBridge(ev *CursorExecEvent, tools []CursorBridgeTool) *CursorBridgeCall {
+	if strings.TrimSpace(ev.Path) == "" {
+		return nil
+	}
+	for _, t := range namedBridgeTools(tools, cursorLsToolNames) {
+		s := objectSchema(t.Schema)
+		if s == nil {
+			continue
+		}
+		props := schemaProps(s)
+		pathKey := selectProperty(s, props, []string{"path", "dir", "directory"}, "string")
+		if pathKey == "" {
+			continue
+		}
+		args := &orderedArgs{values: map[string]any{}}
+		args.set(pathKey, ev.Path)
+		if patternKey := selectProperty(s, props, []string{"pattern", "glob"}, "string"); patternKey != "" {
+			args.set(patternKey, "*")
+		}
+		if hasAllRequired(s, args) {
+			return &CursorBridgeCall{ToolName: t.Name, Arguments: args.json()}
+		}
+	}
+	return nil
+}
+
+// writeBridge maps exec_write onto a declared write tool. Binary payloads and non-UTF8
+// encodings stay rejected: a text schema cannot express them.
+func writeBridge(ev *CursorExecEvent, tools []CursorBridgeTool) *CursorBridgeCall {
+	encoding := strings.ToLower(ev.EncodingHint)
+	if strings.TrimSpace(ev.Path) == "" || ev.HasFileBytes || (encoding != "" && encoding != "utf8" && encoding != "utf-8") {
+		return nil
+	}
+	for _, t := range namedBridgeTools(tools, cursorWriteToolNames) {
+		s := objectSchema(t.Schema)
+		if s == nil {
+			continue
+		}
+		props := schemaProps(s)
+		pathKey := selectProperty(s, props, []string{"filePath", "path", "file_path"}, "string")
+		contentKey := selectProperty(s, props, []string{"content", "contents", "text", "file_text"}, "string")
+		if pathKey == "" || contentKey == "" {
+			continue
+		}
+		args := &orderedArgs{values: map[string]any{}}
+		args.set(pathKey, ev.Path)
+		args.set(contentKey, ev.FileText)
+		if hasAllRequired(s, args) {
+			return &CursorBridgeCall{ToolName: t.Name, Arguments: args.json()}
+		}
+	}
+	return nil
+}
+
+// fetchBridge maps exec_fetch onto a declared fetch tool.
+func fetchBridge(ev *CursorExecEvent, tools []CursorBridgeTool) *CursorBridgeCall {
+	if strings.TrimSpace(ev.URL) == "" {
+		return nil
+	}
+	for _, t := range namedBridgeTools(tools, cursorFetchToolNames) {
+		s := objectSchema(t.Schema)
+		if s == nil {
+			continue
+		}
+		props := schemaProps(s)
+		urlKey := selectProperty(s, props, []string{"url", "uri", "link"}, "string")
+		if urlKey == "" {
+			continue
+		}
+		args := &orderedArgs{values: map[string]any{}}
+		args.set(urlKey, ev.URL)
+		if hasAllRequired(s, args) {
+			return &CursorBridgeCall{ToolName: t.Name, Arguments: args.json()}
+		}
+	}
+	return nil
+}
+
+// BridgeCursorBuiltinTool maps a native Read/Grep/Ls/Write/Fetch/Shell request onto a declared
 // client tool, or returns nil to keep only the typed rejection.
 func BridgeCursorBuiltinTool(ev *CursorExecEvent, tools []CursorBridgeTool, platform string) *CursorBridgeCall {
 	if ev == nil {
 		return nil
 	}
-	if ev.Variant == CursorExecRead {
-		return readBridge(ev, tools)
+	switch ev.Variant {
+	case CursorExecRead:
+		if call := readBridge(ev, tools); call != nil {
+			return call
+		}
+		return bridgeSingleShapeCandidate(tools, func(t CursorBridgeTool) *CursorBridgeCall { return singleToolReadBridge(t, ev) })
+	case CursorExecGrep:
+		if call := grepBridge(ev, tools); call != nil {
+			return call
+		}
+		return bridgeSingleShapeCandidate(tools, func(t CursorBridgeTool) *CursorBridgeCall { return singleToolGrepBridge(t, ev) })
+	case CursorExecLs:
+		if call := lsBridge(ev, tools); call != nil {
+			return call
+		}
+		return bridgeSingleShapeCandidate(tools, func(t CursorBridgeTool) *CursorBridgeCall { return singleToolLsBridge(t, ev) })
+	case CursorExecWrite:
+		if call := writeBridge(ev, tools); call != nil {
+			return call
+		}
+		return bridgeSingleShapeCandidate(tools, func(t CursorBridgeTool) *CursorBridgeCall { return singleToolWriteBridge(t, ev) })
+	case CursorExecFetch:
+		if call := fetchBridge(ev, tools); call != nil {
+			return call
+		}
+		return bridgeSingleShapeCandidate(tools, func(t CursorBridgeTool) *CursorBridgeCall { return singleToolFetchBridge(t, ev) })
 	}
 	if ev.Variant != CursorExecShell && ev.Variant != CursorExecShellStream && ev.Variant != CursorExecBgShell {
 		return nil
@@ -334,7 +675,10 @@ func BridgeCursorBuiltinTool(ev *CursorExecEvent, tools []CursorBridgeTool, plat
 	if call := directShellBridge(ev, tools); call != nil {
 		return call
 	}
-	return ptySpawnBridge(ev, tools, platform)
+	if call := ptySpawnBridge(ev, tools, platform); call != nil {
+		return call
+	}
+	return bridgeSingleShapeCandidate(tools, func(t CursorBridgeTool) *CursorBridgeCall { return singleToolDirectShellBridge(t, ev) })
 }
 
 // InferCursorClientPlatform reads "platform: <os>" metadata from system

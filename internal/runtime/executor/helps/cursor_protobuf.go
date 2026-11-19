@@ -227,18 +227,14 @@ func ResolveCursorModel(model string) (string, []CursorModelParam) {
 		grokPrefix = "grok-"
 	}
 	if grokPrefix != "" {
-		base := id
-		var extra []CursorModelParam
-		if strings.HasSuffix(base, "-fast") && len(base) > len(grokPrefix)+len("-fast") {
-			base = strings.TrimSuffix(base, "-fast")
-			extra = append(extra, CursorModelParam{"fast", "true"})
+		// Models with -fast suffix are standalone IDs on Cursor, not effort + fast param.
+		if strings.Contains(id, "-fast") {
+			return id, nil
 		}
-		if m, p, ok := splitCursorEffort(base, grokPrefix, "effort"); ok {
-			return m, append(p, extra...)
+		if m, p, ok := splitCursorEffort(id, grokPrefix, "effort"); ok {
+			return m, p
 		}
-		if len(extra) > 0 {
-			return base, extra
-		}
+		return id, nil
 	}
 	if m, p, ok := splitCursorEffort(id, "claude-", "effort"); ok {
 		return m, p
@@ -524,6 +520,19 @@ type CursorExecEvent struct {
 	ToolName   string
 	ToolCallID string
 	Args       map[string]any
+	// ReadArgs optional range: offset (4, int32), limit (5, uint32).
+	Offset *int64
+	Limit  *int64
+	// GrepArgs: pattern (1), glob (3), output_mode (4); path reuses Path.
+	Pattern    string
+	Glob       string
+	OutputMode string
+	// WriteArgs: file_text (2), file_bytes (5), encoding_hint (6).
+	FileText     string
+	HasFileBytes bool
+	EncodingHint string
+	// WriteArgs.return_file_content_after_write (4).
+	ReturnFileContentAfterWrite bool
 	// Shell variants: timeout (3), is_background (11), hard_timeout (14).
 	Timeout      uint64
 	IsBackground bool
@@ -760,9 +769,43 @@ func decodeCursorExec(buf []byte) (*CursorExecEvent, error) {
 		return nil, nil
 	}
 	switch ev.Variant {
-	case CursorExecRead, CursorExecWrite, CursorExecDelete, CursorExecLs:
+	case CursorExecRead:
 		ev.Path = pbString(variant, 1)
-	case CursorExecShell, CursorExecShellStream, CursorExecBgShell:
+		readFields, _ := pbDecode(variant)
+		for _, rf := range readFields {
+			if rf.Wire != pbVarint {
+				continue
+			}
+			switch rf.Num {
+			case 4:
+				v := int64(int32(rf.Varint))
+				ev.Offset = &v
+			case 5:
+				v := int64(uint32(rf.Varint))
+				ev.Limit = &v
+			}
+		}
+	case CursorExecDelete, CursorExecLs:
+		ev.Path = pbString(variant, 1)
+	case CursorExecWrite:
+		ev.Path = pbString(variant, 1)
+		ev.FileText = pbString(variant, 2)
+		ev.EncodingHint = pbString(variant, 6)
+		writeFields, _ := pbDecode(variant)
+		for _, wf := range writeFields {
+			if wf.Num == 5 && wf.Wire == pbLen && len(wf.Bytes) > 0 {
+				ev.HasFileBytes = true
+			}
+			if wf.Num == 4 && wf.Wire == pbVarint && wf.Varint != 0 {
+				ev.ReturnFileContentAfterWrite = true
+			}
+		}
+	case CursorExecGrep:
+		ev.Pattern = pbString(variant, 1)
+		ev.Path = pbString(variant, 2)
+		ev.Glob = pbString(variant, 3)
+		ev.OutputMode = pbString(variant, 4)
+	case CursorExecShell, CursorExecShellStream, CursorExecBgShell, CursorExecMiniSweBash:
 		ev.Command = pbString(variant, 1)
 		ev.WorkingDir = pbString(variant, 2)
 		shellFields, _ := pbDecode(variant)
@@ -915,7 +958,10 @@ func EncodeCursorMcpState(msgID uint64, execID string) []byte {
 
 // EncodeCursorMcpResult answers an mcp_args request with the tool output as text.
 func EncodeCursorMcpResult(msgID uint64, execID, content string, isError bool) []byte {
-	success := pbAppendBytes(nil, 1, pbMessage(1, pbAppendString(nil, 1, content)))
+	// Cursor cuts oversized inline results without saying where, which makes models guess
+	// offsets and re-read; fit under its cap and name the line the result stops at.
+	text, _ := FitCursorToolOutput(content, CursorMCPTextMaxBytes)
+	success := pbAppendBytes(nil, 1, pbMessage(1, pbAppendString(nil, 1, text)))
 	if isError {
 		success = pbAppendUint(success, 2, 1)
 	}
