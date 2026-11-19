@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -115,7 +116,7 @@ func (e *KimiExecutor) Execute(ctx context.Context, auth *cliproxyauth.Auth, req
 			if replayScope.replayApplied && shouldClearKimiThinkingReplayAfterError(errExecute) {
 				clearKimiThinkingReplayContent(ctx, replayScope)
 			}
-			return claudeResp, errExecute
+			return claudeResp, e.classifyDelegatedKimiError(ctx, auth, errExecute)
 		}
 		cacheKimiThinkingReplayResponse(ctx, replayScope, claudeResp.Payload)
 		return claudeResp, nil
@@ -254,7 +255,7 @@ func (e *KimiExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Aut
 			if replayScope.replayApplied && shouldClearKimiThinkingReplayAfterError(errExecute) {
 				clearKimiThinkingReplayContent(ctx, replayScope)
 			}
-			return nil, errExecute
+			return nil, e.classifyDelegatedKimiError(ctx, auth, errExecute)
 		}
 		return wrapKimiThinkingReplayStream(ctx, claudeResult, replayScope), nil
 	}
@@ -830,7 +831,8 @@ func (e *KimiExecutor) CountTokens(ctx context.Context, auth *cliproxyauth.Auth,
 		}
 		auth.Attributes["base_url"] = helps.ResolveKimiClaudeBaseURL(auth)
 	}
-	return e.ClaudeExecutor.countTokensUpstream(ctx, auth, req, opts)
+	resp, err := e.ClaudeExecutor.countTokensUpstream(ctx, auth, req, opts)
+	return resp, e.classifyDelegatedKimiError(ctx, auth, err)
 }
 
 func normalizeKimiToolMessageLinks(body []byte) ([]byte, error) {
@@ -1297,6 +1299,21 @@ func getKimiDeviceID() string {
 		return strings.TrimSpace(string(data))
 	}
 	return "cli-proxy-api-device"
+}
+
+// Claude-compatible Kimi calls use Claude's generic model-level 429 classifier.
+// Restore Kimi's account-wide reset semantics for plan exhaustion only.
+func (e *KimiExecutor) classifyDelegatedKimiError(ctx context.Context, auth *cliproxyauth.Auth, err error) error {
+	var upstream interface{ StatusCode() int }
+	if !errors.As(err, &upstream) || upstream.StatusCode() != http.StatusTooManyRequests {
+		return err
+	}
+	body := []byte(err.Error())
+	if !helps.IsKimiQuotaExhausted(http.StatusTooManyRequests, body) {
+		return err
+	}
+	client := helps.NewProxyAwareHTTPClient(ctx, e.cfg, auth, 0)
+	return e.kimiStatusErr(ctx, auth, client, http.StatusTooManyRequests, body)
 }
 
 // kimiStatusErr maps an upstream error; a used-up plan window cools the whole

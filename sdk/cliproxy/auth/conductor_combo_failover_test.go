@@ -90,6 +90,39 @@ func TestComboCooldownMemberFilter(t *testing.T) {
 	}
 }
 
+func TestComboSkipsPinnedCredentialAfterSiblingModelExhaustsQuota(t *testing.T) {
+	withQuotaCooldownEnabled(t)
+	ctx := context.Background()
+	manager := NewManager(nil, &FillFirstSelector{}, nil)
+	manager.RegisterExecutor(&customStreamMockExecutor{identifier: "codex"})
+	registerComboTestAuth(t, manager, "test-pinned", "quota-pro", "quota-code")
+	registerComboTestAuth(t, manager, "test-unpinned", "quota-pro")
+	registerComboTestAuth(t, manager, "test-fallback", "quota-fallback")
+	setupComboTestService(t, "pinned-pool", combo.Options{SkipCooldown: true},
+		combo.Member{Model: "quota-pro", Credential: "test-pinned"}, combo.Member{Model: "quota-fallback"})
+	svc := combo.Current()
+	svc.Resolver().SetMemberFilter(manager.ComboMemberFilter())
+	wait := 2 * time.Hour
+	manager.MarkResult(ctx, Result{
+		AuthID: "test-pinned", Provider: "codex", Model: "quota-code", CredentialScope: true,
+		Error: &Error{HTTPStatus: http.StatusTooManyRequests, Message: "usage window exhausted"}, RetryAfter: &wait,
+	})
+	selected, ok, err := svc.Resolve(ctx, "pinned-pool")
+	if err != nil || !ok || selected.Model != "quota-fallback" {
+		t.Fatalf("resolver picked %+v; ok=%v err=%v, want fallback", selected, ok, err)
+	}
+	req := cliproxyexecutor.Request{Model: "quota-primary"}
+	opts := cliproxyexecutor.Options{Metadata: map[string]any{
+		cliproxyexecutor.ComboFailoverMetadataKey: "pinned-pool", cliproxyexecutor.ComboSkipCooldownMetadataKey: true,
+	}}
+	if _, ok := manager.withComboFailover(ctx, &req, opts, map[string]struct{}{}); !ok || req.Model != "quota-fallback" {
+		t.Fatalf("failover picked %q instead of fallback", req.Model)
+	}
+	if !manager.hasAvailableAuthForMember(ctx, combo.Member{Model: "quota-pro"}) {
+		t.Fatal("unpinned member must still use the other healthy credential")
+	}
+}
+
 func TestComboFailoverExecute(t *testing.T) {
 	withQuotaCooldownEnabled(t)
 	manager := NewManager(nil, &FillFirstSelector{}, nil)

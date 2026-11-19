@@ -2272,3 +2272,53 @@ func TestKimiExecutorClaudeRequestRecordsKimiProvider(t *testing.T) {
 		t.Fatal("no usage record published")
 	}
 }
+
+func TestKimiClaudeQuotaErrorKeepsCredentialReset(t *testing.T) {
+	for _, mode := range []string{"execute", "stream", "count"} {
+		for _, errorType := range []string{"exceeded_current_quota_error", "rate_limit_error"} {
+			t.Run(mode+"/"+errorType, func(t *testing.T) {
+				var quotaCalls int
+				reset := time.Now().Add(2 * time.Hour).UTC().Format(time.RFC3339)
+				ctx := context.WithValue(context.Background(), "cliproxy.roundtripper", kimiRoundTripperFunc(func(req *http.Request) (*http.Response, error) {
+					if strings.HasSuffix(req.URL.Path, "/v1/usages") {
+						quotaCalls++
+						body := fmt.Sprintf(`{"limits":[{"detail":{"limit":100,"remaining":0,"resetTime":%q}}]}`, reset)
+						return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}, nil
+					}
+					body := fmt.Sprintf(`{"type":"error","error":{"type":%q,"message":"Usage limited"}}`, errorType)
+					return &http.Response{StatusCode: http.StatusTooManyRequests, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}, nil
+				}))
+				e := NewKimiExecutor(&config.Config{})
+				auth := &cliproxyauth.Auth{Provider: "kimi-ai", Metadata: map[string]any{"access_token": "fixture-token"}}
+				body := []byte(`{"model":"kimi-k3.1-pro","max_tokens":32,"messages":[{"role":"user","content":"hello"}]}`)
+				req := cliproxyexecutor.Request{Model: "kimi-k3.1-pro", Payload: body}
+				opts := cliproxyexecutor.Options{SourceFormat: sdktranslator.FormatClaude, OriginalRequest: body}
+				var err error
+				switch mode {
+				case "stream":
+					_, err = e.ExecuteStream(ctx, auth, req, opts)
+				case "execute":
+					_, err = e.Execute(ctx, auth, req, opts)
+				case "count":
+					_, err = e.CountTokens(ctx, auth, req, opts)
+				}
+				var status interface{ StatusCode() int }
+				if !errors.As(err, &status) || status.StatusCode() != http.StatusTooManyRequests {
+					t.Fatalf("expected 429, got %v", err)
+				}
+				var credential interface{ IsCredentialScoped() bool }
+				scoped := errors.As(err, &credential) && credential.IsCredentialScoped()
+				if errorType == "rate_limit_error" {
+					if scoped || quotaCalls != 0 {
+						t.Fatalf("ordinary 429 changed scope or queried usages: scoped=%v calls=%d", scoped, quotaCalls)
+					}
+					return
+				}
+				var retry interface{ RetryAfter() *time.Duration }
+				if !scoped || quotaCalls != 1 || !errors.As(err, &retry) || retry.RetryAfter() == nil || *retry.RetryAfter() < 119*time.Minute || *retry.RetryAfter() > 2*time.Hour {
+					t.Fatalf("quota 429 lost its account scope or reset: scoped=%v usages calls=%d, err=%v", scoped, quotaCalls, err)
+				}
+			})
+		}
+	}
+}

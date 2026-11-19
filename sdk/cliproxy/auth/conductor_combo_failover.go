@@ -50,15 +50,15 @@ func (m *Manager) comboFailoverMembers(ctx context.Context, opts cliproxyexecuto
 	return c.Members
 }
 
-// hasAvailableAuthForModel reports whether any non-disabled auth serving model is not in
-// cooldown right now. Disabled or unregistered models count as available so the combo filter
-// never hides configuration problems; only live cooldown state hides a member.
-func (m *Manager) hasAvailableAuthForModel(ctx context.Context, model string) bool {
-	model = strings.TrimSpace(model)
+// hasAvailableAuthForMember checks the credential pinned to this combo member, or
+// any matching credential if the member is unpinned.
+func (m *Manager) hasAvailableAuthForMember(ctx context.Context, member combo.Member) bool {
+	model := strings.TrimSpace(member.Model)
+	pinned := strings.TrimSpace(member.Credential)
 	if model == "" {
 		return true
 	}
-	providers := util.GetProviderName(model)
+	providers := util.GetProviderName(thinking.ParseSuffix(model).ModelName)
 	if len(providers) == 0 {
 		return true
 	}
@@ -71,7 +71,7 @@ func (m *Manager) hasAvailableAuthForModel(ctx context.Context, model string) bo
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	for _, candidate := range m.auths {
-		if candidate == nil || candidate.Disabled {
+		if candidate == nil || candidate.Disabled || (pinned != "" && candidate.ID != pinned) {
 			continue
 		}
 		providerKey := executorKeyFromAuth(candidate)
@@ -104,7 +104,7 @@ func (m *Manager) filterComboCooldownMembers(ctx context.Context, c combo.Combo)
 	}
 	out := make([]combo.Member, 0, len(c.Members))
 	for _, member := range c.Members {
-		if m.hasAvailableAuthForModel(ctx, member.Model) {
+		if m.hasAvailableAuthForMember(ctx, member) {
 			out = append(out, member)
 		}
 	}

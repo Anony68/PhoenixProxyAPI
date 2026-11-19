@@ -14,3 +14,14 @@ func TestKimiExhaustedResetAt(t *testing.T) {
 		t.Fatal("exhausted detection")
 	}
 }
+
+func TestKimiExhaustedResetAtUsesOnlyExhaustedPlanWindows(t *testing.T) {
+	body := []byte(`{
+		"limits":[{"detail":{"limit":100,"remaining":0,"resetTime":"2026-11-19T08:00:00Z"}}],
+		"usage":{"detail":{"limit":"100","used":"100","reset_at":"2026-11-20T08:00:00Z"}},
+		"usages":{"limit_month_total":{"used_ratio":0.9,"reset_time":"2026-12-01T08:00:00Z"}}
+	}`)
+	if got, want := KimiExhaustedResetAt(body), time.Date(2026, 11, 20, 8, 0, 0, 0, time.UTC); !got.Equal(want) {
+		t.Fatalf("reset = %v, want %v", got, want)
+	}
+}

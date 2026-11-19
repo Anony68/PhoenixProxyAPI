@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"strconv"
 	"time"
 
 	kimiauth "github.com/Anony68/PhoenixProxyAPI/internal/auth/kimi"
@@ -12,7 +13,7 @@ import (
 	"github.com/MoeForge/moego/ojson"
 )
 
-// kimiQuotaFallbackWait covers a missing reset time: the shortest Kimi window is 5 hours.
+// kimiQuotaFallbackWait delays the next probe when Kimi omits the reset time.
 const kimiQuotaFallbackWait = 30 * time.Minute
 
 // IsKimiQuotaExhausted reports Kimi's plan-limit 429 ("exceeded_current_quota_error"),
@@ -51,13 +52,39 @@ func KimiQuotaResetWait(ctx context.Context, client *http.Client, auth *cliproxy
 // KimiExhaustedResetAt returns the latest reset time among fully used windows in a usages response.
 func KimiExhaustedResetAt(body []byte) time.Time {
 	var latest time.Time
-	for _, w := range ojson.GetBytes(body, "usages").Map() {
-		if w.Get("used_ratio").Float() < 1 {
-			continue
-		}
-		if t, err := time.Parse(time.RFC3339, w.Get("reset_time").String()); err == nil && t.After(latest) {
-			latest = t
+	observeReset := func(window ojson.Result) {
+		for _, field := range []string{"reset_time", "resetTime", "reset_at", "resetAt"} {
+			if reset, err := time.Parse(time.RFC3339, window.Get(field).String()); err == nil {
+				if reset.After(latest) {
+					latest = reset
+				}
+				return
+			}
 		}
 	}
+	root := ojson.ParseBytes(body)
+	for _, window := range root.Get("usages").Map() {
+		if window.Get("used_ratio").Float() >= 1 {
+			observeReset(window)
+		}
+	}
+	observeLimit := func(window ojson.Result) {
+		if detail := window.Get("detail"); detail.IsObject() {
+			window = detail
+		}
+		limit, errLimit := strconv.ParseFloat(window.Get("limit").String(), 64)
+		if errLimit != nil || !(limit > 0) {
+			return
+		}
+		used, errUsed := strconv.ParseFloat(window.Get("used").String(), 64)
+		remaining, errRemaining := strconv.ParseFloat(window.Get("remaining").String(), 64)
+		if (errUsed == nil && used >= limit) || (errUsed != nil && errRemaining == nil && remaining <= 0) {
+			observeReset(window)
+		}
+	}
+	for _, window := range root.Get("limits").Array() {
+		observeLimit(window)
+	}
+	observeLimit(root.Get("usage"))
 	return latest
 }
