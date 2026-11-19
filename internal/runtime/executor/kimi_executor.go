@@ -112,6 +112,10 @@ func (e *KimiExecutor) Execute(ctx context.Context, auth *cliproxyauth.Auth, req
 		}
 		preparedReq, replayScope := prepareKimiThinkingReplayRequest(ctx, req, opts)
 		claudeResp, errExecute := e.ClaudeExecutor.Execute(ctx, auth, preparedReq, opts)
+		if isKimiTransientServerError(ctx, errExecute) {
+			log.Warnf("kimi executor: retrying once after transient upstream error: %v", errExecute)
+			claudeResp, errExecute = e.ClaudeExecutor.Execute(ctx, auth, preparedReq, opts)
+		}
 		if errExecute != nil {
 			if replayScope.replayApplied && shouldClearKimiThinkingReplayAfterError(errExecute) {
 				clearKimiThinkingReplayContent(ctx, replayScope)
@@ -251,6 +255,10 @@ func (e *KimiExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Aut
 		}
 		preparedReq, replayScope := prepareKimiThinkingReplayRequest(ctx, req, opts)
 		claudeResult, errExecute := e.ClaudeExecutor.ExecuteStream(ctx, auth, preparedReq, opts)
+		if isKimiTransientServerError(ctx, errExecute) {
+			log.Warnf("kimi executor: retrying once after transient upstream error: %v", errExecute)
+			claudeResult, errExecute = e.ClaudeExecutor.ExecuteStream(ctx, auth, preparedReq, opts)
+		}
 		if errExecute != nil {
 			if replayScope.replayApplied && shouldClearKimiThinkingReplayAfterError(errExecute) {
 				clearKimiThinkingReplayContent(ctx, replayScope)
@@ -1299,6 +1307,21 @@ func getKimiDeviceID() string {
 		return strings.TrimSpace(string(data))
 	}
 	return "cli-proxy-api-device"
+}
+
+// isKimiTransientServerError reports a Kimi 5xx returned before any response byte. Kimi answers
+// some requests with 500 "The server had an error" and accepts the same request right after,
+// so one immediate retry beats a 60 s transient cooldown plus combo failover.
+func isKimiTransientServerError(ctx context.Context, err error) bool {
+	var upstream interface{ StatusCode() int }
+	if err == nil || ctx.Err() != nil || !errors.As(err, &upstream) {
+		return false
+	}
+	switch upstream.StatusCode() {
+	case http.StatusInternalServerError, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		return true
+	}
+	return false
 }
 
 // Claude-compatible Kimi calls use Claude's generic model-level 429 classifier.

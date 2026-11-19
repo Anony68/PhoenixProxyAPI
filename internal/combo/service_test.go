@@ -49,3 +49,32 @@ func TestServiceCRUDAndDryRun(t *testing.T) {
 		t.Fatalf("Delete: %v", err)
 	}
 }
+
+func TestCreateSlugIDAndLookup(t *testing.T) {
+	ctx := context.Background()
+	svc := NewService(NewMemoryStore(), nil)
+	c, _, err := svc.Create(ctx, CreateInput{
+		Name:     "Coding Medium (Cursor Auto, Kimi 2.8)",
+		Strategy: StrategyFillFirst,
+		Members:  []Member{{Model: "m1"}},
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if c.ID != "coding-medium-cursor-auto-kimi-2.8" {
+		t.Fatalf("id = %q", c.ID)
+	}
+	explicit, _, err := svc.Create(ctx, CreateInput{ID: "coding-low", Name: "Coding Low", Strategy: StrategyFillFirst, Members: []Member{{Model: "m2"}}})
+	if err != nil || explicit.ID != "coding-low" {
+		t.Fatalf("explicit id = %q, err = %v", explicit.ID, err)
+	}
+	for _, key := range []string{"coding-low", "Coding Low", "combo/coding-low"} {
+		got, ok, errResolve := svc.Resolve(ctx, key)
+		if errResolve != nil || !ok || got.ComboID != "coding-low" || got.Model != "m2" {
+			t.Fatalf("Resolve(%q) = %+v, %v, %v", key, got, ok, errResolve)
+		}
+	}
+	if _, _, err := svc.Create(ctx, CreateInput{ID: "Bad ID", Name: "x", Strategy: StrategyFillFirst, Members: []Member{{Model: "m"}}}); err == nil {
+		t.Fatal("want invalid id error")
+	}
+}

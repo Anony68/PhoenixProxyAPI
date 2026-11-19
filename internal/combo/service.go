@@ -3,11 +3,10 @@ package combo
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/google/uuid"
 )
 
 type Service struct {
@@ -52,9 +51,16 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Combo, []string, 
 	if in.Enabled != nil {
 		enabled = *in.Enabled
 	}
+	id := strings.TrimSpace(in.ID)
+	if id == "" {
+		id = Slugify(name)
+	}
+	if !validComboID.MatchString(id) {
+		return Combo{}, nil, fmt.Errorf("%w: id %q must be lowercase letters, digits, '.', '_' or '-'", ErrInvalidInput, id)
+	}
 	now := time.Now().UTC()
 	c := Combo{
-		ID:        uuid.NewString(),
+		ID:        id,
 		Name:      name,
 		Strategy:  strategy,
 		Enabled:   enabled,
@@ -64,7 +70,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Combo, []string, 
 		UpdatedAt: now,
 	}
 	var warnings []string
-	if s.resolver != nil && s.resolver.ModelExists(name) {
+	if s.resolver != nil && s.resolver.ModelExists(id) {
 		warnings = append(warnings, WarningNameShadowsModel)
 	}
 	if err := s.store.Create(ctx, c); err != nil {
@@ -78,8 +84,19 @@ func (s *Service) Get(ctx context.Context, id string) (Combo, error) {
 	return s.store.Get(ctx, id)
 }
 
-func (s *Service) GetByName(ctx context.Context, name string) (Combo, error) {
-	return s.store.GetByName(ctx, name)
+// Lookup finds a combo by id, then by display name.
+func (s *Service) Lookup(ctx context.Context, key string) (Combo, error) {
+	return lookup(ctx, s.store, key)
+}
+
+var (
+	validComboID   = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
+	comboSlugStrip = regexp.MustCompile(`[^a-z0-9.]+`)
+)
+
+// Slugify turns a display name such as "Coding Medium (Cursor)" into "coding-medium-cursor".
+func Slugify(name string) string {
+	return strings.Trim(comboSlugStrip.ReplaceAllString(strings.ToLower(name), "-"), "-.")
 }
 
 func (s *Service) List(ctx context.Context) ([]Combo, error) {
@@ -128,9 +145,6 @@ func (s *Service) Update(ctx context.Context, id string, in UpdateInput) (Combo,
 			return Combo{}, nil, fmt.Errorf("%w: name required", ErrInvalidInput)
 		}
 		c.Name = name
-		if s.resolver != nil && s.resolver.ModelExists(name) {
-			warnings = append(warnings, WarningNameShadowsModel)
-		}
 	}
 	if in.Strategy != nil {
 		strategy := CanonicalStrategy(*in.Strategy)

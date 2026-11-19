@@ -14,7 +14,7 @@ import (
 
 var (
 	ErrNotFound     = errors.New("combo not found")
-	ErrNameConflict = errors.New("combo name already exists")
+	ErrNameConflict = errors.New("combo id or name already exists")
 	ErrInvalidInput = errors.New("invalid combo input")
 )
 

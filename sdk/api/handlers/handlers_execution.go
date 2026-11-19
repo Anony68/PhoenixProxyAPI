@@ -78,8 +78,8 @@ func (h *BaseAPIHandler) executeWithAuthManagerFormats(ctx context.Context, entr
 	if comboCredential != "" {
 		reqMeta[coreexecutor.PinnedAuthMetadataKey] = comboCredential
 	}
-	if comboResolved.Name != "" {
-		reqMeta[coreexecutor.ComboFailoverMetadataKey] = comboResolved.Name
+	if comboResolved.ID != "" {
+		reqMeta[coreexecutor.ComboFailoverMetadataKey] = comboResolved.ID
 		if comboResolved.Options.SkipCooldown {
 			reqMeta[coreexecutor.ComboSkipCooldownMetadataKey] = true
 		}

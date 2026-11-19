@@ -41,11 +41,14 @@ type Combo struct {
 type Resolved struct {
 	Model      string
 	Credential string
+	ComboID    string
 	ComboName  string
 	Options    Options
 }
 
 type CreateInput struct {
+	// ID is the model id clients request; empty derives a slug from Name.
+	ID       string
 	Name     string
 	Strategy string
 	Enabled  *bool

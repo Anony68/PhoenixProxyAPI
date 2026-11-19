@@ -514,6 +514,15 @@ func (run *cursorRun) finish(turn *cursorTurn, err error) {
 	sessions.Release(run.session, err == nil && turn.endReason == cursorEndReasonToolCalls && held && !turn.coldResume)
 }
 
+// cursorRetryableTurn reports a 503 that ended the turn before any text or tool call was emitted.
+func cursorRetryableTurn(turn *cursorTurn, err error) bool {
+	var se statusErr
+	if !errors.As(err, &se) || se.code != http.StatusServiceUnavailable {
+		return false
+	}
+	return turn.content.Len() == 0 && len(turn.toolCalls) == 0 && len(turn.pending) == 0 && len(turn.pendingBuiltin) == 0
+}
+
 // cursorErrorFromJSON maps a Connect JSON error ({"error":{"code","message"}}) to an HTTP status.
 func cursorErrorFromJSON(body []byte) (int, string) {
 	trimmed := bytes.TrimSpace(body)
@@ -697,6 +706,8 @@ func (t *cursorTurn) handleFrame(flags byte, payload []byte, write func([]byte) 
 		log.Debugf("cursor executor: frame flags=%d bytes=%d error status=%d message=%q", flags, len(payload), code, msg)
 		if t.content.Len() == 0 {
 			t.upstreamErr = statusErr{code: code, msg: msg}
+		} else {
+			log.Warnf("cursor executor: upstream error after partial output, reply is truncated (status=%d message=%q content_chars=%d tool_calls=%d)", code, msg, t.content.Len(), len(t.toolCalls))
 		}
 		t.endReason = cursorEndReasonServerDone
 		return
@@ -891,11 +902,13 @@ func (t *cursorTurn) drive(ctx context.Context, body io.Reader, write func([]byt
 				return statusErr{code: http.StatusGatewayTimeout, msg: "cursor-agent stream timed out"}
 			}
 			if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+				t.logEarlyClose(err)
 				t.endReason = cursorEndReasonServerDone
 				break
 			}
 			// A cancel after text or tool calls is Cursor ending the turn, not a failure.
 			if ctx.Err() == nil && (t.content.Len() > 0 || len(t.pending) > 0) {
+				t.logEarlyClose(err)
 				t.endReason = cursorEndReasonServerDone
 				break
 			}
@@ -918,6 +931,18 @@ func (t *cursorTurn) drive(ctx context.Context, body io.Reader, write func([]byt
 		return statusErr{code: http.StatusBadGateway, msg: "cursor returned an empty response"}
 	}
 	return nil
+}
+
+// logEarlyClose warns when Cursor closes the stream after output but before turn_ended
+// or a tool call: the client then receives a normal-looking reply that may be cut short.
+func (t *cursorTurn) logEarlyClose(err error) {
+	if t.content.Len() == 0 && t.thinking.Len() == 0 {
+		return
+	}
+	if len(t.toolCalls) > 0 || len(t.pending) > 0 || len(t.pendingBuiltin) > 0 {
+		return
+	}
+	log.Warnf("cursor executor: stream closed before turn_ended, reply may be truncated (model=%s err=%v content_chars=%d thinking_chars=%d)", t.model, err, t.content.Len(), t.thinking.Len())
 }
 
 // finalizeNarration flushes held-back prose, then recovers and scrubs dialect text. Recovery
@@ -1097,6 +1122,20 @@ func (e *CursorExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.A
 		turn := newCursorTurn(baseModel, send)
 		errDrive := run.drive(ctx, turn)
 		run.finish(turn, errDrive)
+		// Cursor sometimes ends a turn with 503 "Unable to reach the model provider" after
+		// only thinking was streamed. Nothing the client keeps is lost, so reopen once and
+		// continue the same response instead of failing it.
+		if cursorRetryableTurn(turn, errDrive) && ctx.Err() == nil {
+			log.Warnf("cursor executor: retrying turn after transient upstream error: %v", errDrive)
+			if retryRun, errRetry := e.start(ctx, auth, r, reporter); errRetry == nil {
+				run = retryRun
+				roleSent := turn.roleSent
+				turn = newCursorTurn(baseModel, send)
+				turn.roleSent = roleSent
+				errDrive = run.drive(ctx, turn)
+				run.finish(turn, errDrive)
+			}
+		}
 		if errDrive != nil {
 			helps.RecordAPIResponseError(ctx, e.cfg, errDrive)
 			if !streamUsage.PublishFailure(ctx, reporter, errDrive) {

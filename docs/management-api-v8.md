@@ -128,7 +128,7 @@ retain the corresponding business operation's fields.
 | `/api-manager/combos/<id>` | GET, PUT, DELETE | Read, update, or delete a combo. |
 | `/api-manager/combos/<id>/dry-run` | POST | Resolve a combo without advancing its rotation state. |
 
-Combo usage starts accumulating when this feature is deployed; historical traffic is not backfilled. The stable combo ID preserves usage across combo renames. Inference clients can address a combo as `<name>`, `phoenix/<name>`, or legacy `combo/<name>`; the upstream request is rewritten to the selected member model.
+Combo usage starts accumulating when this feature is deployed; historical traffic is not backfilled. The stable combo ID preserves usage across combo renames. Create accepts an optional `id` slug (`^[a-z0-9][a-z0-9._-]*$`, default derived from `name`); it cannot change later. Inference clients address a combo as `<id>`, `phoenix/<id>`, or legacy `combo/<id>`, and the display name still resolves as a fallback; API keys list allowed combos by id; the upstream request is rewritten to the selected member model.
 
 ## OAuth
 

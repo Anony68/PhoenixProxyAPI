@@ -373,6 +373,45 @@ func TestCursorComposerSubagentUnavailableContinuesTurn(t *testing.T) {
 	}
 }
 
+// Cursor sends auxiliary execs (allowlist prechecks, classifier, hooks, git diff)
+// in the middle of a long reply. Each must get a reply or the stream stalls.
+func TestCursorAuxiliaryExecsAnsweredMidStream(t *testing.T) {
+	var stream bytes.Buffer
+	stream.Write(helps.CursorConnectFrame(pbMsg(1, pbMsg(1, pbStr(1, "Part one. ")))))
+	stream.Write(helps.CursorConnectFrame(pbMsg(2, pbVarint(1, 3), pbStr(15, "pre"), pbMsg(41, pbStr(1, "ls")))))
+	stream.Write(helps.CursorConnectFrame(pbMsg(2, pbVarint(1, 4), pbStr(15, "cls"), pbMsg(38))))
+	stream.Write(helps.CursorConnectFrame(pbMsg(2, pbVarint(1, 5), pbStr(15, "hook"), pbMsg(27, pbMsg(1, pbMsg(4))))))
+	stream.Write(helps.CursorConnectFrame(pbMsg(2, pbVarint(1, 6), pbStr(15, "diff"), pbMsg(44, pbStr(1, "/repo")))))
+	stream.Write(helps.CursorConnectFrame(pbMsg(1, pbMsg(1, pbStr(1, "Part two.")), pbMsg(14))))
+
+	turn := newCursorTurn("cursor/auto", nil)
+	turn.watchUnknownExec = func(func()) func() {
+		t.Fatal("auxiliary exec must receive a typed reply")
+		return nil
+	}
+	var writes [][]byte
+	if err := turn.drive(context.Background(), &stream, func(b []byte) error { writes = append(writes, b); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if turn.content.String() != "Part one. Part two." {
+		t.Fatalf("content = %q", turn.content.String())
+	}
+	want := [][]byte{
+		helps.CursorConnectFrame(pbMsg(2, pbVarint(1, 3), pbStr(15, "pre"), pbMsg(41, pbVarint(1, 0)))),
+		helps.CursorConnectFrame(pbMsg(2, pbVarint(1, 4), pbStr(15, "cls"), pbMsg(38, pbMsg(2, pbStr(1, "This Cursor tool is unavailable in this client"))))),
+		helps.CursorConnectFrame(pbMsg(2, pbVarint(1, 5), pbStr(15, "hook"), pbMsg(27, pbMsg(1, pbMsg(4))))),
+		helps.CursorConnectFrame(pbMsg(5, pbMsg(2, pbVarint(1, 6), pbStr(2, "This Cursor operation is unavailable in this client")))),
+	}
+	if len(writes) != len(want) {
+		t.Fatalf("writes = %d, want %d", len(writes), len(want))
+	}
+	for i := range want {
+		if !bytes.Equal(writes[i], want[i]) {
+			t.Fatalf("reply %d = %x, want %x", i, writes[i], want[i])
+		}
+	}
+}
+
 func TestCursorUnknownExecWatchdogInterruptsRead(t *testing.T) {
 	reader, writer := io.Pipe()
 	defer reader.Close()
@@ -403,5 +442,26 @@ func TestCursorUnknownExecWatchdogInterruptsRead(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("watchdog did not interrupt the stream")
+	}
+}
+
+func TestCursorRetryableTurnOnlyBeforeOutput(t *testing.T) {
+	drive := func(turn *cursorTurn) error {
+		var stream bytes.Buffer
+		stream.Write(helps.CursorConnectFrame([]byte(`{"error":{"code":"unavailable","message":"Unable to reach the model provider"}}`)))
+		return turn.drive(context.Background(), &stream, func([]byte) error { return nil })
+	}
+	turn := newCursorTurn("auto", nil)
+	err := drive(turn)
+	if !cursorRetryableTurn(turn, err) {
+		t.Fatalf("503 before output must retry, err = %v", err)
+	}
+	withTool := newCursorTurn("auto", nil)
+	withTool.toolCalls = append(withTool.toolCalls, cursorToolCall{ID: "c1", Name: "Read"})
+	if cursorRetryableTurn(withTool, drive(withTool)) {
+		t.Fatal("503 after a tool call must not retry")
+	}
+	if cursorRetryableTurn(newCursorTurn("auto", nil), statusErr{code: 429, msg: "quota"}) {
+		t.Fatal("429 must not retry")
 	}
 }

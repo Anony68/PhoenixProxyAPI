@@ -269,20 +269,14 @@ func scanKey(row rowScanner) (Key, error) {
 	k.IsActive = isActive != 0
 	k.IsBanned = isBanned != 0
 	if expiresAt.Valid && expiresAt.String != "" {
-		tm, err := time.Parse(time.RFC3339Nano, expiresAt.String)
-		if err != nil {
-			tm, err = time.Parse(time.RFC3339, expiresAt.String)
-		}
+		tm, err := parseTime(expiresAt.String)
 		if err != nil {
 			return Key{}, fmt.Errorf("parse expires_at: %w", err)
 		}
 		k.ExpiresAt = &tm
 	}
 	if revokedAt.Valid && revokedAt.String != "" {
-		tm, err := time.Parse(time.RFC3339Nano, revokedAt.String)
-		if err != nil {
-			tm, err = time.Parse(time.RFC3339, revokedAt.String)
-		}
+		tm, err := parseTime(revokedAt.String)
 		if err != nil {
 			return Key{}, fmt.Errorf("parse revoked_at: %w", err)
 		}
@@ -404,6 +398,10 @@ func parseTime(raw string) (time.Time, error) {
 	tm, err := time.Parse(time.RFC3339Nano, raw)
 	if err != nil {
 		tm, err = time.Parse(time.RFC3339, raw)
+	}
+	if err != nil {
+		// SQLite datetime('now') writes UTC as "YYYY-MM-DD HH:MM:SS"; manual edits use it.
+		tm, err = time.Parse(time.DateTime, raw)
 	}
 	if err != nil {
 		return time.Time{}, fmt.Errorf("parse time %q: %w", raw, err)

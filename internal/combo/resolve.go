@@ -58,7 +58,7 @@ func (r *Resolver) Members(ctx context.Context, name string) (Combo, bool, error
 	if name == "" {
 		return Combo{}, false, nil
 	}
-	c, err := r.store.GetByName(ctx, name)
+	c, err := lookup(ctx, r.store, name)
 	if err != nil {
 		if err == ErrNotFound {
 			return Combo{}, false, nil
@@ -122,7 +122,7 @@ func (r *Resolver) Peek(ctx context.Context, model string) (Resolved, bool, erro
 }
 
 func (r *Resolver) resolveEnabledByName(ctx context.Context, name string, advance bool) (Resolved, bool, error) {
-	c, err := r.store.GetByName(ctx, name)
+	c, err := lookup(ctx, r.store, name)
 	if err != nil {
 		if err == ErrNotFound {
 			return Resolved{}, false, nil
@@ -154,6 +154,7 @@ func (r *Resolver) resolveEnabledByName(ctx context.Context, name string, advanc
 	return Resolved{
 		Model:      member.Model,
 		Credential: member.Credential,
+		ComboID:    c.ID,
 		ComboName:  c.Name,
 		Options:    c.Options,
 	}, true, nil
@@ -178,6 +179,7 @@ func (r *Resolver) DryRun(ctx context.Context, id string) (Resolved, error) {
 	return Resolved{
 		Model:      member.Model,
 		Credential: member.Credential,
+		ComboID:    c.ID,
 		ComboName:  c.Name,
 	}, nil
 }
@@ -198,4 +200,14 @@ func (r *Resolver) ModelExists(name string) bool {
 		return false
 	}
 	return r.exists(name)
+}
+
+// lookup finds a combo by its id (the model id clients request) and falls back to its display
+// name so clients configured before combos had slug ids keep working.
+func lookup(ctx context.Context, store Store, key string) (Combo, error) {
+	c, err := store.Get(ctx, key)
+	if err == ErrNotFound {
+		return store.GetByName(ctx, key)
+	}
+	return c, err
 }

@@ -78,6 +78,7 @@ func (h *Handler) CreateCombo(c *gin.Context) {
 		return
 	}
 	var body struct {
+		ID       string         `json:"id"`
 		Name     string         `json:"name"`
 		Strategy string         `json:"strategy"`
 		Enabled  *bool          `json:"enabled"`
@@ -89,6 +90,7 @@ func (h *Handler) CreateCombo(c *gin.Context) {
 		return
 	}
 	created, warnings, err := svc.Create(c.Request.Context(), combo.CreateInput{
+		ID:       body.ID,
 		Name:     body.Name,
 		Strategy: body.Strategy,
 		Enabled:  body.Enabled,
@@ -199,6 +201,7 @@ func (h *Handler) DryRunCombo(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"model":      resolved.Model,
 		"credential": resolved.Credential,
+		"combo_id":   resolved.ComboID,
 		"combo_name": resolved.ComboName,
 	})
 }

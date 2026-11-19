@@ -68,7 +68,7 @@ func applyComboResolveMode(ctx context.Context, modelName string, rawJSON []byte
 	if !ok {
 		return modelName, rawJSON, "", combo.Combo{}, enforceModelACL(ctx, modelName)
 	}
-	if errMsg := enforceComboACL(ctx, resolved.ComboName); errMsg != nil {
+	if errMsg := enforceComboACL(ctx, resolved.ComboID); errMsg != nil {
 		return modelName, rawJSON, "", combo.Combo{}, errMsg
 	}
 	if len(rawJSON) > 0 {
@@ -76,7 +76,7 @@ func applyComboResolveMode(ctx context.Context, modelName string, rawJSON []byte
 		_ = doc.Set("model", resolved.Model)
 		rawJSON = doc.Bytes()
 	}
-	return resolved.Model, rawJSON, resolved.Credential, combo.Combo{Name: resolved.ComboName, Options: resolved.Options}, nil
+	return resolved.Model, rawJSON, resolved.Credential, combo.Combo{ID: resolved.ComboID, Name: resolved.ComboName, Options: resolved.Options}, nil
 }
 
 // requestKey returns the API Manager key that authenticated ctx; ok is false for other access providers.
@@ -93,8 +93,8 @@ func requestKey(ctx context.Context) (k apimanager.Key, ok bool, err error) {
 	return k, err == nil, err
 }
 
-func enforceComboACL(ctx context.Context, comboName string) *interfaces.ErrorMessage {
-	return enforceKeyACL(ctx, comboName, true)
+func enforceComboACL(ctx context.Context, comboID string) *interfaces.ErrorMessage {
+	return enforceKeyACL(ctx, comboID, true)
 }
 
 // enforceModelACL rejects a non-combo model the request's API Manager key may not use.
@@ -169,14 +169,15 @@ func ModelsForRequest(ctx context.Context, models []map[string]any) []map[string
 		}
 	}
 	for _, c := range list {
-		if _, exists := seen[c.Name]; exists {
+		if _, exists := seen[c.ID]; exists {
 			continue
 		}
-		if keyOK && !apimanager.AllowModel(key, c.Name, true) {
+		if keyOK && !apimanager.AllowModel(key, c.ID, true) {
 			continue
 		}
 		entry := map[string]any{
-			"id":       c.Name,
+			"id":       c.ID,
+			"name":     c.Name,
 			"object":   "model",
 			"created":  c.CreatedAt.Unix(),
 			"owned_by": "combo",
@@ -189,7 +190,7 @@ func ModelsForRequest(ctx context.Context, models []map[string]any) []map[string
 			}
 		}
 		models = append(models, entry)
-		seen[c.Name] = struct{}{}
+		seen[c.ID] = struct{}{}
 	}
 	return models
 }

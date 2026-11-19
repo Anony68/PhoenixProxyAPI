@@ -2322,3 +2322,36 @@ func TestKimiClaudeQuotaErrorKeepsCredentialReset(t *testing.T) {
 		}
 	}
 }
+
+func TestKimiExecutorClaudeRetriesTransient500Once(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		statuses  []int
+		wantCalls int
+		wantErr   bool
+	}{
+		{"500 then ok", []int{500, 200}, 2, false},
+		{"500 twice", []int{500, 500}, 2, true},
+		{"400 not retried", []int{400}, 1, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			ctx := context.WithValue(context.Background(), "cliproxy.roundtripper", kimiRoundTripperFunc(func(req *http.Request) (*http.Response, error) {
+				status := tc.statuses[calls]
+				calls++
+				body := `{"id":"msg_test","type":"message","role":"assistant","model":"k2.5","content":[{"type":"text","text":"hello"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`
+				if status != http.StatusOK {
+					body = `{"error":{"type":"api_error","message":"The server had an error while processing your request"},"type":"error"}`
+				}
+				return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(body))}, nil
+			}))
+			executor := NewKimiExecutor(&config.Config{})
+			auth := &cliproxyauth.Auth{Attributes: map[string]string{}, Metadata: map[string]any{"access_token": "test-token"}}
+			payload := []byte(`{"model":"kimi-k2.5","max_tokens":32,"messages":[{"role":"user","content":"hello"}]}`)
+			_, err := executor.Execute(ctx, auth, cliproxyexecutor.Request{Model: "kimi-k2.5", Payload: payload}, cliproxyexecutor.Options{SourceFormat: sdktranslator.FormatClaude, OriginalRequest: payload})
+			if calls != tc.wantCalls || (err != nil) != tc.wantErr {
+				t.Fatalf("calls = %d, err = %v", calls, err)
+			}
+		})
+	}
+}

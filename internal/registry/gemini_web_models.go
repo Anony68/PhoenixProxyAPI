@@ -10,6 +10,7 @@ var geminiWebModels = []struct{ id, name string }{
 	{"gemini-2.5-flash", "Gemini 2.5 Flash"},
 	{"gemini-4-argon", "Gemini 4 Argon"},
 	{"gemini-4-hydrogen", "Gemini 4 Hydrogen"},
+	{"gemini-4-neon", "Gemini 4 Neon"},
 }
 
 // GetGeminiWebModels returns the gemini-web/<id> catalog.

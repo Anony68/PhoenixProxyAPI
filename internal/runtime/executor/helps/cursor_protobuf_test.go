@@ -103,15 +103,15 @@ func TestResolveCursorModel(t *testing.T) {
 		model  string
 		params []CursorModelParam
 	}{
-		"auto":                  {"default", nil},
-		"auto-cost":             {"default", []CursorModelParam{{"optimization", "cost"}}},
-		"composer-2.5-fast":     {"composer-2.5", []CursorModelParam{{"fast", "true"}}},
-		"gpt-5.5-high":          {"gpt-5.5", []CursorModelParam{{"reasoning", "high"}}},
-		"cursor-grok-4.5-high":  {"cursor-grok-4.5", []CursorModelParam{{"effort", "high"}}},
-		"grok-4.5-fast-high":    {"cursor-grok-4.5-high-fast", nil},
-		"cursor/gemini-3.1-pro": {"gemini-3.1-pro", nil},
+		"auto":                      {"default", nil},
+		"auto-cost":                 {"default", []CursorModelParam{{"optimization", "cost"}}},
+		"composer-2.5-fast":         {"composer-2.5", []CursorModelParam{{"fast", "true"}}},
+		"gpt-5.5-high":              {"gpt-5.5", []CursorModelParam{{"reasoning", "high"}}},
+		"cursor-grok-4.5-high":      {"cursor-grok-4.5", []CursorModelParam{{"effort", "high"}}},
+		"grok-4.5-fast-high":        {"cursor-grok-4.5-high-fast", nil},
+		"cursor/gemini-3.1-pro":     {"gemini-3.1-pro", nil},
 		"cursor-grok-4.6-high-fast": {"cursor-grok-4.6-high-fast", nil},
-		"grok-4.6-fast-high": {"grok-4.6-fast-high", nil},
+		"grok-4.6-fast-high":        {"grok-4.6-fast-high", nil},
 	}
 	for in, want := range cases {
 		model, params := ResolveCursorModel(in)

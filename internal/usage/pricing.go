@@ -145,7 +145,7 @@ func comboIDForAlias(alias string) string {
 	if name == "" || svc == nil {
 		return ""
 	}
-	item, err := svc.GetByName(context.Background(), name)
+	item, err := svc.Lookup(context.Background(), name)
 	if err != nil {
 		return ""
 	}

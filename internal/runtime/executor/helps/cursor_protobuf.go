@@ -534,6 +534,8 @@ type CursorExecEvent struct {
 	EncodingHint string
 	// WriteArgs.return_file_content_after_write (4).
 	ReturnFileContentAfterWrite bool
+	// HookField is the ExecuteHook request sub-variant; 0 when none was recognized.
+	HookField int
 	// Shell variants: timeout (3), is_background (11), hard_timeout (14).
 	Timeout      uint64
 	IsBackground bool
@@ -859,6 +861,8 @@ func decodeCursorExec(buf []byte) (*CursorExecEvent, error) {
 		if ev.ToolName == "" {
 			ev.ToolName = name
 		}
+	default:
+		decodeCursorExtraExec(ev, variant)
 	}
 	return ev, nil
 }
@@ -935,6 +939,8 @@ func EncodeCursorExecRejection(ev *CursorExecEvent, reason string) []byte {
 		return cursorExecClientMessage(ev.MsgID, ev.ExecID, ev.Variant, pathRejected(6))
 	case CursorExecShell:
 		return cursorExecClientMessage(ev.MsgID, ev.ExecID, CursorExecShell, shellRejected(4))
+	case CursorExecMiniSweBash:
+		return cursorExecClientMessage(ev.MsgID, ev.ExecID, cursorECMMiniSweBashResult, shellRejected(4))
 	case CursorExecShellStream:
 		return cursorExecClientMessage(ev.MsgID, ev.ExecID, CursorExecShellStream, shellRejected(5))
 	case CursorExecBgShell:
@@ -951,7 +957,7 @@ func EncodeCursorExecRejection(ev *CursorExecEvent, reason string) []byte {
 		failure := pbMessage(2, pbAppendString(nil, 1, ev.AgentID), pbAppendString(nil, 2, "Subagents are unavailable in this client"))
 		return cursorExecClientMessage(ev.MsgID, ev.ExecID, CursorExecSubagent, failure)
 	default:
-		return nil
+		return encodeCursorExtraExecResult(ev)
 	}
 }
 
