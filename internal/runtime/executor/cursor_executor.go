@@ -23,6 +23,7 @@ import (
 	"github.com/Anony68/PhoenixProxyAPI/internal/util"
 	cliproxyauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
 	cliproxyexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
+	coreusage "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/usage"
 	sdktranslator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
 	"github.com/MoeForge/moego/ojson"
 	"github.com/google/uuid"
@@ -183,9 +184,6 @@ func (e *CursorExecutor) translate(ctx context.Context, req cliproxyexecutor.Req
 	}
 	r := &cursorRequest{openAIBody: body, parsed: parsed, tools: tools, conversationID: parsed.Get("conversation_id").String()}
 	r.hasConversationID = r.conversationID != ""
-	if wireID := helps.CursorWireConversationID(parsed, util.SessionIDFromContext(ctx)); wireID != "" {
-		r.wireConversationID = wireID
-	}
 	r.bridgeTools = helps.CursorBridgeTools(tools, parsed.Get("tool_choice"))
 	r.platform = helps.InferCursorClientPlatform(parsed.Get("messages"))
 	r.todoHistory = helps.ExtractCursorTodoHistory(parsed.Get("messages"))
@@ -395,26 +393,25 @@ type cursorRun struct {
 func (e *CursorExecutor) start(ctx context.Context, auth *cliproxyauth.Auth, r *cursorRequest, reporter *helps.UsageReporter) (*cursorRun, error) {
 	messages := r.parsed.Get("messages").Array()
 	sessions := helps.CursorSessions
-	var session *helps.CursorSession
-	isToolFollowUp := false
+	var scope string
+	if auth != nil {
+		scope = fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%q/%q/%q", coreusage.AccessProviderFromContext(ctx), coreusage.APIKeyFromContext(ctx), auth.ID))))
+	}
+	embeddedResults := helps.ExtractEmbeddedCursorToolResults(r.parsed.Get("messages"))
+	var ids []string
 	for _, m := range messages {
-		if m.Get("role").String() == "tool" && m.Get("tool_call_id").String() != "" {
-			isToolFollowUp = true
-			break
+		if id := m.Get("tool_call_id").String(); m.Get("role").String() == "tool" && id != "" {
+			ids = append(ids, id)
 		}
 	}
-	if isToolFollowUp {
-		session = sessions.Acquire(r.conversationID)
-		if session == nil && !r.hasConversationID {
-			var ids []string
-			for _, m := range messages {
-				if id := m.Get("tool_call_id").String(); m.Get("role").String() == "tool" && id != "" {
-					ids = append(ids, id)
-				}
-			}
-			session = sessions.FindByToolCallIDs(ids)
-		}
+	for _, embedded := range embeddedResults {
+		ids = append(ids, embedded.ToolCallID)
 	}
+	var conversationID string
+	if r.hasConversationID {
+		conversationID = r.conversationID
+	}
+	session := sessions.FindByToolCallIDs(scope, conversationID, ids)
 	if session != nil {
 		matched, failed := 0, false
 		for _, m := range messages {
@@ -435,7 +432,7 @@ func (e *CursorExecutor) start(ctx context.Context, auth *cliproxyauth.Auth, r *
 		// The translator also embeds <tool_result> XML in user messages. Those never appear
 		// as role:"tool", so send any id still pending.
 		if !failed {
-			for _, embedded := range helps.ExtractEmbeddedCursorToolResults(r.parsed.Get("messages")) {
+			for _, embedded := range embeddedResults {
 				if !sessions.HasPending(session, embedded.ToolCallID) {
 					continue
 				}
@@ -453,6 +450,7 @@ func (e *CursorExecutor) start(ctx context.Context, auth *cliproxyauth.Auth, r *
 		}
 		sessions.Close(session)
 	}
+	r.wireConversationID = helps.CursorWireConversationID(r.parsed, util.SessionIDFromContext(ctx), scope)
 	frame, blobs, _, err := r.buildFrame(ctx)
 	if err != nil {
 		return nil, err
@@ -461,7 +459,7 @@ func (e *CursorExecutor) start(ctx context.Context, auth *cliproxyauth.Auth, r *
 	if err != nil {
 		return nil, err
 	}
-	return &cursorRun{req: r, session: sessions.Open(r.conversationID, conn, blobs), conn: conn}, nil
+	return &cursorRun{req: r, session: sessions.Open(scope, r.conversationID, conn, blobs), conn: conn}, nil
 }
 
 // drive runs one turn on the run's stream; a cancelled caller context closes the stream.
@@ -484,6 +482,13 @@ func (run *cursorRun) drive(ctx context.Context, turn *cursorTurn) error {
 	})
 	defer timer.Stop()
 	turn.resetTimeout = func() { timer.Reset(cursorStreamTimeout()) }
+	turn.watchUnknownExec = func(expire func()) func() {
+		watchdog := time.AfterFunc(15*time.Second, func() {
+			expire()
+			run.conn.Close()
+		})
+		return func() { watchdog.Stop() }
+	}
 	return turn.drive(ctx, run.conn.resp.Body, run.conn.Write)
 }
 
@@ -578,7 +583,7 @@ type cursorTurn struct {
 	// unknownExecVariant records an exec this build cannot answer; an idle watchdog fails the
 	// turn fast instead of burning the full safety timeout on heartbeats.
 	unknownExecVariant int
-	unknownIdleTimer   *time.Timer
+	watchUnknownExec   func(expire func()) func()
 	scrubber           *helps.CursorNarrationScrubber
 	timedOut           atomic.Bool
 	truncatedByTimeout bool
@@ -854,9 +859,12 @@ func (t *cursorTurn) handleFrame(flags byte, payload []byte, write func([]byte) 
 // drive reads frames until the turn ends, the stream closes, or ctx is cancelled.
 func (t *cursorTurn) drive(ctx context.Context, body io.Reader, write func([]byte) error) error {
 	t.initScrubber()
+	var unknownExecExpired atomic.Bool
+	var watchedVariant int
+	var stopWatchdog func()
 	defer func() {
-		if t.unknownIdleTimer != nil {
-			t.unknownIdleTimer.Stop()
+		if stopWatchdog != nil {
+			stopWatchdog()
 		}
 	}()
 	for t.endReason == "" {
@@ -864,11 +872,14 @@ func (t *cursorTurn) drive(ctx context.Context, body io.Reader, write func([]byt
 			return ctx.Err()
 		}
 		flags, payload, err := helps.ReadCursorConnectFrame(body)
+		// The caller hung up: report the cancel so the credential is not cooled down.
+		if errCtx := ctx.Err(); errCtx != nil {
+			return errCtx
+		}
+		if unknownExecExpired.Load() {
+			return statusErr{code: http.StatusBadGateway, msg: fmt.Sprintf("cursor-agent stalled waiting for a reply to unsupported exec field %d", watchedVariant)}
+		}
 		if err != nil {
-			// The caller hung up: report the cancel so the credential is not cooled down.
-			if errCtx := ctx.Err(); errCtx != nil {
-				return errCtx
-			}
 			if t.timedOut.Load() {
 				// A timeout after partial output finishes the turn gracefully with
 				// finish_reason "length" instead of an error (#14727).
@@ -894,14 +905,9 @@ func (t *cursorTurn) drive(ctx context.Context, body io.Reader, write func([]byt
 			t.resetTimeout()
 		}
 		t.handleFrame(flags, payload, write)
-		if t.unknownExecVariant != 0 && t.unknownIdleTimer == nil {
-			// Cursor waits for a reply that will never come; fail fast with the variant
-			// named instead of burning the full safety timeout on heartbeats.
-			variant := t.unknownExecVariant
-			t.unknownIdleTimer = time.AfterFunc(15*time.Second, func() {
-				t.upstreamErr = statusErr{code: http.StatusBadGateway, msg: fmt.Sprintf("cursor-agent sent an exec variant this build cannot answer (field %d); the turn stalled waiting for a reply", variant)}
-				t.endReason = cursorEndReasonServerDone
-			})
+		if t.endReason == "" && t.unknownExecVariant != 0 && stopWatchdog == nil && t.watchUnknownExec != nil {
+			watchedVariant = t.unknownExecVariant
+			stopWatchdog = t.watchUnknownExec(func() { unknownExecExpired.Store(true) })
 		}
 	}
 	if t.upstreamErr != nil {

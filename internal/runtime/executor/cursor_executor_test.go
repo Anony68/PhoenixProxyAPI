@@ -128,7 +128,7 @@ func TestCursorSessionInlineResumeThroughExecutor(t *testing.T) {
 	reqR, reqW := io.Pipe()
 	respR, respW := io.Pipe()
 	conn := &cursorConn{url: "https://agent.example/run", resp: &http.Response{Body: respR, Header: http.Header{}}, pw: reqW, cancel: func() {}}
-	session := helps.CursorSessions.Open("conv-inline-test", conn, nil)
+	session := helps.CursorSessions.Open("", "conv-inline-test", conn, nil)
 	helps.CursorSessions.AddPending(session, "call_1", helps.CursorPendingCall{MsgID: 7, ExecID: "e7"})
 	helps.CursorSessions.Release(session, true)
 
@@ -170,8 +170,40 @@ func TestCursorSessionInlineResumeThroughExecutor(t *testing.T) {
 	if !bytes.Equal(frame, want) {
 		t.Fatal("tool result was not sent on the retained stream")
 	}
-	if helps.CursorSessions.Acquire("conv-inline-test") != nil {
+	if helps.CursorSessions.Acquire("", "conv-inline-test") != nil {
 		t.Fatal("session must close after turn_ended")
+	}
+}
+
+func TestCursorSessionResumesHeldBuiltinFromEmbeddedResult(t *testing.T) {
+	reqR, reqW := io.Pipe()
+	defer reqR.Close()
+	conn := &cursorConn{pw: reqW, cancel: func() {}}
+	session := helps.CursorSessions.Open("", "conv-held-test", conn, nil)
+	t.Cleanup(func() { helps.CursorSessions.Close(session) })
+	helps.CursorSessions.AddPendingBuiltin(session, "call-held-read", helps.CursorPendingBuiltinExec{
+		MsgID: 7, ExecID: "test-read", Variant: helps.CursorExecRead, Path: "probe.txt",
+	})
+	helps.CursorSessions.Release(session, true)
+	written := make(chan []byte, 1)
+	go func() {
+		_, payload, _ := helps.ReadCursorConnectFrame(reqR)
+		written <- payload
+	}()
+	e := NewCursorExecutor(&config.Config{})
+	ctx := context.Background()
+	payload := []byte(`{"model":"cursor/auto","messages":[{"role":"user","content":"<tool_result><tool_call_id>call-held-read</tool_call_id><result>probe data</result></tool_result>"}]}`)
+	r, err := e.translate(ctx, cliproxyexecutor.Request{Model: "cursor/auto", Payload: payload}, cliproxyexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI}, "cursor/auto", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := e.start(ctx, nil, r, nil)
+	if err != nil || run.conn != conn {
+		t.Fatalf("expected original connection, got %v", err)
+	}
+	_, want, err := helps.ReadCursorConnectFrame(bytes.NewReader(helps.EncodeCursorExecReadSuccess(7, "test-read", "probe.txt", "probe data", nil)))
+	if err != nil || !bytes.Equal(<-written, want) {
+		t.Fatal("embedded result did not produce a typed ReadSuccess on the original stream")
 	}
 }
 
@@ -274,7 +306,7 @@ func TestCursorRunSafetyTimeout(t *testing.T) {
 	respR, _ := io.Pipe()
 	go func() { _, _ = io.Copy(io.Discard, reqR) }()
 	conn := &cursorConn{resp: &http.Response{Body: respR}, pw: reqW, cancel: func() {}}
-	run := &cursorRun{req: &cursorRequest{}, session: helps.CursorSessions.Open("timeout-test", conn, nil), conn: conn}
+	run := &cursorRun{req: &cursorRequest{}, session: helps.CursorSessions.Open("", "timeout-test", conn, nil), conn: conn}
 	turn := newCursorTurn("cursor/auto", nil)
 	err := run.drive(context.Background(), turn)
 	run.finish(turn, err)
@@ -289,7 +321,7 @@ func TestCursorRunIdleTimeoutResetsOnFrame(t *testing.T) {
 	respR, respW := io.Pipe()
 	go func() { _, _ = io.Copy(io.Discard, reqR) }()
 	conn := &cursorConn{resp: &http.Response{Body: respR}, pw: reqW, cancel: func() {}}
-	run := &cursorRun{req: &cursorRequest{}, session: helps.CursorSessions.Open("idle-timeout-test", conn, nil), conn: conn}
+	run := &cursorRun{req: &cursorRequest{}, session: helps.CursorSessions.Open("", "idle-timeout-test", conn, nil), conn: conn}
 	turn := newCursorTurn("cursor/auto", nil)
 
 	// Feed a text frame every 30ms for 150ms, then close. Total elapsed exceeds
@@ -312,5 +344,64 @@ func TestCursorRunIdleTimeoutResetsOnFrame(t *testing.T) {
 	}
 	if turn.content.Len() == 0 {
 		t.Fatal("expected text content")
+	}
+}
+
+func TestCursorComposerSubagentUnavailableContinuesTurn(t *testing.T) {
+	var stream bytes.Buffer
+	stream.Write(helps.CursorConnectFrame(pbMsg(1, pbMsg(1, pbStr(1, "Checking. ")))))
+	stream.Write(helps.CursorConnectFrame(pbMsg(2, pbVarint(1, 7), pbStr(15, "exec-1"), pbMsg(28, pbStr(6, "agent-1")))))
+	stream.Write(helps.CursorConnectFrame(pbMsg(1, pbMsg(1, pbStr(1, "Done.")), pbMsg(14))))
+
+	turn := newCursorTurn("cursor/composer-2.5", nil)
+	turn.watchUnknownExec = func(func()) func() {
+		t.Fatal("native subagent field must receive a typed reply")
+		return nil
+	}
+	var writes [][]byte
+	err := turn.drive(context.Background(), &stream, func(data []byte) error {
+		writes = append(writes, data)
+		return nil
+	})
+	if err != nil || turn.content.String() != "Checking. Done." || len(turn.toolCalls) != 0 {
+		t.Fatalf("content = %q, tool calls = %d, err = %v", turn.content.String(), len(turn.toolCalls), err)
+	}
+	want := helps.CursorConnectFrame(pbMsg(2, pbVarint(1, 7), pbStr(15, "exec-1"),
+		pbMsg(28, pbMsg(2, pbStr(1, "agent-1"), pbStr(2, "Subagents are unavailable in this client")))))
+	if len(writes) != 1 || !bytes.Equal(writes[0], want) {
+		t.Fatalf("expected one SubagentResult.error with the original exec and agent IDs, got %x", writes)
+	}
+}
+
+func TestCursorUnknownExecWatchdogInterruptsRead(t *testing.T) {
+	reader, writer := io.Pipe()
+	defer reader.Close()
+	defer writer.Close()
+	armed := make(chan func(), 1)
+	stopped := false
+	turn := newCursorTurn("cursor/auto", nil)
+	turn.watchUnknownExec = func(expire func()) func() {
+		armed <- func() {
+			expire()
+			_ = reader.Close()
+		}
+		return func() { stopped = true }
+	}
+	go func() { _, _ = writer.Write(helps.CursorConnectFrame(pbMsg(2, pbVarint(1, 1), pbMsg(99)))) }()
+	result := make(chan error, 1)
+	go func() { result <- turn.drive(context.Background(), reader, func([]byte) error { return nil }) }()
+	select {
+	case expire := <-armed:
+		expire()
+	case <-time.After(2 * time.Second):
+		t.Fatal("watchdog did not arm")
+	}
+	select {
+	case err := <-result:
+		if se, ok := err.(statusErr); !ok || se.code != http.StatusBadGateway || !strings.Contains(se.msg, "field 99") || !stopped {
+			t.Fatalf("err = %v, watcher stopped = %v", err, stopped)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("watchdog did not interrupt the stream")
 	}
 }

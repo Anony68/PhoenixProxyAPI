@@ -61,6 +61,7 @@ const (
 // by the manager mutex.
 type CursorSession struct {
 	ConversationID string
+	scope          string
 	Conn           CursorSessionConn
 	Blobs          map[string][]byte
 
@@ -72,10 +73,14 @@ type CursorSession struct {
 	timerGen       uint64
 }
 
-// CursorSessionManager holds sessions keyed by conversation id.
+type cursorSessionKey struct {
+	scope, conversationID string
+}
+
+// CursorSessionManager holds retained streams by caller scope and conversation id.
 type CursorSessionManager struct {
 	mu          sync.Mutex
-	sessions    map[string]*CursorSession
+	sessions    map[cursorSessionKey]*CursorSession
 	idleTTL     time.Duration
 	maxSessions int
 	now         func() time.Time
@@ -85,7 +90,7 @@ type CursorSessionManager struct {
 // NewCursorSessionManager builds a manager with OmniRoute's defaults (5 min idle, 100 sessions).
 func NewCursorSessionManager() *CursorSessionManager {
 	return &CursorSessionManager{
-		sessions:    map[string]*CursorSession{},
+		sessions:    map[cursorSessionKey]*CursorSession{},
 		idleTTL:     cursorSessionIdleTTL,
 		maxSessions: cursorSessionMaxSessions,
 		now:         time.Now,
@@ -99,10 +104,10 @@ func NewCursorSessionManager() *CursorSessionManager {
 var CursorSessions = NewCursorSessionManager()
 
 // Acquire returns the session for conversationID if it is awaiting a tool result.
-func (m *CursorSessionManager) Acquire(conversationID string) *CursorSession {
+func (m *CursorSessionManager) Acquire(scope, conversationID string) *CursorSession {
 	m.mu.Lock()
 	expired := m.collectExpiredLocked()
-	s := m.sessions[conversationID]
+	s := m.sessions[cursorSessionKey{scope, conversationID}]
 	if s != nil && s.state == cursorSessionAwaiting {
 		m.takeLocked(s)
 	} else {
@@ -114,14 +119,22 @@ func (m *CursorSessionManager) Acquire(conversationID string) *CursorSession {
 }
 
 // FindByToolCallIDs finds an awaiting session that has any of ids pending. It
-// serves OpenAI clients that send no conversation_id.
-func (m *CursorSessionManager) FindByToolCallIDs(ids []string) *CursorSession {
+// optionally restricts the lookup to the explicit conversation ID.
+func (m *CursorSessionManager) FindByToolCallIDs(scope, conversationID string, ids []string) *CursorSession {
+	if len(ids) == 0 {
+		return nil
+	}
 	m.mu.Lock()
 	expired := m.collectExpiredLocked()
 	var found *CursorSession
 	for _, id := range ids {
 		for _, s := range m.sessions {
-			if _, ok := s.pending[id]; ok && s.state == cursorSessionAwaiting {
+			if s.scope != scope || s.state != cursorSessionAwaiting || (conversationID != "" && s.ConversationID != conversationID) {
+				continue
+			}
+			_, mcp := s.pending[id]
+			_, builtin := s.pendingBuiltin[id]
+			if mcp || builtin {
 				found = s
 				break
 			}
@@ -137,15 +150,15 @@ func (m *CursorSessionManager) FindByToolCallIDs(ids []string) *CursorSession {
 }
 
 // Open registers a new running session, closing any previous one for the conversation.
-func (m *CursorSessionManager) Open(conversationID string, conn CursorSessionConn, blobs map[string][]byte) *CursorSession {
-	s := &CursorSession{ConversationID: conversationID, Conn: conn, Blobs: blobs, pending: map[string]CursorPendingCall{}, pendingBuiltin: map[string]CursorPendingBuiltinExec{}, state: cursorSessionRunning}
+func (m *CursorSessionManager) Open(scope, conversationID string, conn CursorSessionConn, blobs map[string][]byte) *CursorSession {
+	s := &CursorSession{ConversationID: conversationID, scope: scope, Conn: conn, Blobs: blobs, pending: map[string]CursorPendingCall{}, pendingBuiltin: map[string]CursorPendingBuiltinExec{}, state: cursorSessionRunning}
 	m.mu.Lock()
 	s.lastActivity = m.now()
 	var toClose []CursorSessionConn
-	if old := m.sessions[conversationID]; old != nil {
+	if old := m.sessions[cursorSessionKey{scope, conversationID}]; old != nil {
 		toClose = append(toClose, m.closeLocked(old)...)
 	}
-	m.sessions[conversationID] = s
+	m.sessions[cursorSessionKey{scope, conversationID}] = s
 	if len(m.sessions) > m.maxSessions {
 		var oldest *CursorSession
 		for _, c := range m.sessions {
@@ -270,8 +283,9 @@ func (m *CursorSessionManager) closeLocked(s *CursorSession) []CursorSessionConn
 	m.stopTimerLocked(s)
 	s.pending = map[string]CursorPendingCall{}
 	s.pendingBuiltin = map[string]CursorPendingBuiltinExec{}
-	if m.sessions[s.ConversationID] == s {
-		delete(m.sessions, s.ConversationID)
+	key := cursorSessionKey{s.scope, s.ConversationID}
+	if m.sessions[key] == s {
+		delete(m.sessions, key)
 	}
 	if s.Conn == nil {
 		return nil

@@ -10,30 +10,31 @@ package helps
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"fmt"
 	"sort"
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
+	"github.com/google/uuid"
 )
 
 func cursorUUIDFromHash(input string) string {
 	sum := sha256.Sum256([]byte(input))
-	h := hex.EncodeToString(sum[:])
-	// RFC 4122 layout with version 4 / variant bits so Cursor sees a normal UUID.
-	variant := ((h[16] & 0x3) | 0x8)
-	return fmt.Sprintf("%s-%s-4%s-%c%s-%s", h[:8], h[8:12], h[13:16], variant, h[17:20], h[20:32])
+	id := uuid.UUID(sum[:16])
+	id[6] = id[6]&0x0f | 0x40
+	id[8] = id[8]&0x3f | 0x80
+	return id.String()
 }
 
 // CursorWireConversationID derives the id Cursor sees: an explicit body conversation_id wins
 // unchanged, otherwise the session identity (client headers/metadata via sessionID), then a
 // conversation fingerprint (system prompt, first user message, tools). Nothing to go on means "".
-func CursorWireConversationID(parsed ojson.Result, sessionID string) string {
+func CursorWireConversationID(parsed ojson.Result, sessionID, scope string) string {
 	if id := parsed.Get("conversation_id").String(); id != "" {
 		return id
 	}
+	prefix := "cursor-conversation:" + scope + ":"
 	if sessionID != "" {
-		return cursorUUIDFromHash("cursor-conversation:session:" + sessionID)
+		return cursorUUIDFromHash(prefix + "session:" + sessionID)
 	}
 	var parts []string
 	for _, m := range parsed.Get("messages").Array() {
@@ -72,15 +73,15 @@ func CursorWireConversationID(parsed ojson.Result, sessionID string) string {
 	if len(parts) == 0 {
 		return ""
 	}
-	return cursorUUIDFromHash("cursor-conversation:fingerprint:" + strings.Join(parts, "|"))
+	return cursorUUIDFromHash(prefix + "fingerprint:" + strings.Join(parts, "|"))
 }
 
 // ExtractEmbeddedCursorToolResults finds tool results the translator flattens into user-message
-// XML (role:"tool" messages are skipped: the resume loop already sends those).
+// XML. Only user messages carry these results.
 func ExtractEmbeddedCursorToolResults(messages ojson.Result) []CursorEmbeddedToolResult {
 	var found []CursorEmbeddedToolResult
 	for _, m := range messages.Array() {
-		if m.Get("role").String() == "tool" {
+		if m.Get("role").String() != "user" {
 			continue
 		}
 		text := cursorContentText(m.Get("content"))

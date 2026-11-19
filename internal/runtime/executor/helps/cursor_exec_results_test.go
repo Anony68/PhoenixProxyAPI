@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
+	"github.com/google/uuid"
 )
 
 func TestFitCursorToolOutputUnderLimit(t *testing.T) {
@@ -63,17 +64,26 @@ func TestLooksLikeCursorFileNotFound(t *testing.T) {
 func TestCursorWireConversationIDStable(t *testing.T) {
 	body := []byte(`{"model":"cursor/auto","messages":[{"role":"system","content":"sys"},{"role":"user","content":"hello"}]}`)
 	parsed := ojson.ParseBytes(body)
-	a := CursorWireConversationID(parsed, "")
-	b := CursorWireConversationID(parsed, "")
+	a := CursorWireConversationID(parsed, "", "scope-a")
+	b := CursorWireConversationID(parsed, "", "scope-a")
 	if a == "" || a != b {
 		t.Fatalf("unstable fingerprint id: %q vs %q", a, b)
 	}
-	c := CursorWireConversationID(parsed, "session-123")
+	c := CursorWireConversationID(parsed, "session-123", "scope-a")
 	if c == "" || c == a {
 		t.Fatalf("session id should differ from fingerprint: %q vs %q", c, a)
 	}
+	for _, value := range []string{a, c} {
+		id, err := uuid.Parse(value)
+		if err != nil || id.Version() != 4 || id.Variant() != uuid.RFC4122 {
+			t.Fatalf("derived conversation id %q must be a valid RFC 4122 v4 UUID: %v", value, err)
+		}
+	}
+	if got := CursorWireConversationID(parsed, "session-123", "scope-b"); got == c {
+		t.Fatal("different caller scopes must derive different conversation IDs")
+	}
 	explicit := ojson.ParseBytes([]byte(`{"conversation_id":"fixed-id","messages":[]}`))
-	if got := CursorWireConversationID(explicit, "session-123"); got != "fixed-id" {
+	if got := CursorWireConversationID(explicit, "session-123", "scope-a"); got != "fixed-id" {
 		t.Fatalf("explicit id = %q", got)
 	}
 }
@@ -105,7 +115,7 @@ func TestCursorInteractionQueryRoundTrip(t *testing.T) {
 func TestCursorSessionHeldBuiltinResult(t *testing.T) {
 	mgr := NewCursorSessionManager()
 	conn := &testCursorConn{}
-	s := mgr.Open("conv", conn, nil)
+	s := mgr.Open("", "conv", conn, nil)
 	mgr.AddPendingBuiltin(s, "call_1", CursorPendingBuiltinExec{MsgID: 7, ExecID: "e1", Variant: CursorExecRead, Path: "/a.go"})
 	if !mgr.HasPending(s, "call_1") {
 		t.Fatal("held exec not pending")

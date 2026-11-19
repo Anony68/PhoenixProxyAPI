@@ -519,6 +519,7 @@ type CursorExecEvent struct {
 	URL        string
 	ToolName   string
 	ToolCallID string
+	AgentID    string
 	Args       map[string]any
 	// ReadArgs optional range: offset (4, int32), limit (5, uint32).
 	Offset *int64
@@ -572,6 +573,7 @@ const (
 	CursorExecBgShell        = 16
 	CursorExecFetch          = 20
 	CursorExecShellStdin     = 23
+	CursorExecSubagent       = 28
 	CursorExecMcpState       = 36
 
 	cursorExecSpanContext = 19
@@ -824,6 +826,8 @@ func decodeCursorExec(buf []byte) (*CursorExecEvent, error) {
 		}
 	case CursorExecFetch:
 		ev.URL = pbString(variant, 1)
+	case CursorExecSubagent:
+		ev.AgentID = pbString(variant, 6)
 	case CursorExecMCP:
 		args, errArgs := pbDecode(variant)
 		if errArgs != nil {
@@ -941,6 +945,11 @@ func EncodeCursorExecRejection(ev *CursorExecEvent, reason string) []byte {
 		return cursorExecClientMessage(ev.MsgID, ev.ExecID, CursorExecFetch, pbMessage(2, pbAppendString(nil, 1, ev.URL), pbAppendString(nil, 2, reason)))
 	case CursorExecDiagnostics:
 		return cursorExecClientMessage(ev.MsgID, ev.ExecID, CursorExecDiagnostics, nil)
+	case CursorExecSubagent:
+		// The proxy cannot launch Cursor-native subagents. Answer the exec with
+		// SubagentResult.error so the upstream can continue the parent turn.
+		failure := pbMessage(2, pbAppendString(nil, 1, ev.AgentID), pbAppendString(nil, 2, "Subagents are unavailable in this client"))
+		return cursorExecClientMessage(ev.MsgID, ev.ExecID, CursorExecSubagent, failure)
 	default:
 		return nil
 	}
