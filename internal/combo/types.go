@@ -42,6 +42,7 @@ type Resolved struct {
 	Model      string
 	Credential string
 	ComboName  string
+	Options    Options
 }
 
 type CreateInput struct {

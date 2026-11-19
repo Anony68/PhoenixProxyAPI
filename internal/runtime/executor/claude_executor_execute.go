@@ -40,6 +40,7 @@ func (e *ClaudeExecutor) Execute(ctx context.Context, auth *cliproxyauth.Auth, r
 	cchSigning := claudeCCHSigningEnabled(apiKey, claudeCCHUpstreamAnthropic, fp.ProfileClaudeCodeCLI, url)
 
 	reporter := helps.NewExecutorUsageReporter(ctx, e, baseModel, auth)
+	reporter.SetProvider(e.upstreamRequestLogProvider())
 	defer reporter.TrackFailure(ctx, &err)
 	if upstreamModel != baseModel {
 		reporter.SetUpstreamModel(upstreamModel)
@@ -101,6 +102,7 @@ func (e *ClaudeExecutor) Execute(ctx context.Context, auth *cliproxyauth.Auth, r
 	if rebuildMidSystemMessageEnabled(e.cfg, auth) {
 		rebuildMidSystemMessagesToTopLevelDoc(doc)
 	}
+	normalizeClaudeUpstreamCompatDoc(doc, upstreamModel, claudeClientModel(req, opts), baseURL)
 
 	// Apply cloaking (system prompt injection, fake user ID, sensitive word obfuscation)
 	// based on client type and configuration.

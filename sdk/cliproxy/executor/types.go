@@ -15,6 +15,14 @@ const RequestedModelMetadataKey = "requested_model"
 // It is optional and may be absent for non-HTTP executions.
 const RequestPathMetadataKey = "request_path"
 
+// ComboFailoverMetadataKey stores the combo name whose members the conductor may fail over
+// across when the selected member has no available auth or the upstream attempt fails.
+const ComboFailoverMetadataKey = "combo_failover"
+
+// ComboSkipCooldownMetadataKey marks that combo member resolution should skip members whose
+// credentials are all in cooldown.
+const ComboSkipCooldownMetadataKey = "combo_skip_cooldown"
+
 // DisallowFreeAuthMetadataKey instructs auth selection to skip known free-tier credentials.
 const DisallowFreeAuthMetadataKey = "disallow_free_auth"
 

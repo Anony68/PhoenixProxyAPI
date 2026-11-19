@@ -9,12 +9,17 @@ import (
 
 type ModelExistsFunc func(name string) bool
 
+// MemberFilter drops unavailable combo members before picking. Returning an empty slice makes
+// resolution fall back to the unfiltered member list so behavior matches the pre-filter code.
+type MemberFilter func(ctx context.Context, combo Combo) []Member
+
 type Resolver struct {
 	store   Store
 	counter Counter
 	pricer  Pricer
 	rand    RandFloat64
 	exists  ModelExistsFunc
+	filter  MemberFilter
 
 	mu     sync.Mutex
 	states map[string]*PickState
@@ -34,6 +39,36 @@ func (r *Resolver) SetCounter(c Counter) {
 		return
 	}
 	r.counter = c
+}
+
+func (r *Resolver) SetMemberFilter(f MemberFilter) {
+	if r == nil {
+		return
+	}
+	r.filter = f
+}
+
+// Members returns the combo's members without advancing rotation state, or ok=false when name
+// is not an enabled combo. Used by the conductor for cross-member failover.
+func (r *Resolver) Members(ctx context.Context, name string) (Combo, bool, error) {
+	if r == nil || r.store == nil {
+		return Combo{}, false, nil
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return Combo{}, false, nil
+	}
+	c, err := r.store.GetByName(ctx, name)
+	if err != nil {
+		if err == ErrNotFound {
+			return Combo{}, false, nil
+		}
+		return Combo{}, false, err
+	}
+	if !c.Enabled {
+		return Combo{}, false, nil
+	}
+	return c, true, nil
 }
 
 func (r *Resolver) SetPricer(p Pricer) {
@@ -63,16 +98,30 @@ func (r *Resolver) Resolve(ctx context.Context, model string) (Resolved, bool, e
 		if name == "" {
 			return Resolved{}, false, nil
 		}
-		return r.resolveEnabledByName(ctx, name)
+		return r.resolveEnabledByName(ctx, name, true)
 	}
-	got, ok, err := r.resolveEnabledByName(ctx, name)
+	got, ok, err := r.resolveEnabledByName(ctx, name, true)
 	if err != nil || ok {
 		return got, ok, err
 	}
 	return Resolved{}, false, nil
 }
 
-func (r *Resolver) resolveEnabledByName(ctx context.Context, name string) (Resolved, bool, error) {
+// Peek resolves a combo name like Resolve without advancing sticky or round-robin state. Side
+// requests such as token counting use it so they do not shift which member serves the next turn.
+func (r *Resolver) Peek(ctx context.Context, model string) (Resolved, bool, error) {
+	if r == nil || r.store == nil {
+		return Resolved{}, false, nil
+	}
+	name := strings.TrimSpace(model)
+	name = strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(name, "combo/"), "phoenix/"))
+	if name == "" {
+		return Resolved{}, false, nil
+	}
+	return r.resolveEnabledByName(ctx, name, false)
+}
+
+func (r *Resolver) resolveEnabledByName(ctx context.Context, name string, advance bool) (Resolved, bool, error) {
 	c, err := r.store.GetByName(ctx, name)
 	if err != nil {
 		if err == ErrNotFound {
@@ -84,7 +133,17 @@ func (r *Resolver) resolveEnabledByName(ctx context.Context, name string) (Resol
 		return Resolved{}, false, nil
 	}
 	state := r.stateFor(c.ID)
-	member, err := Pick(c.Strategy, c.Members, c.Options, state, PickDeps{
+	if !advance {
+		stateCopy := *state
+		state = &stateCopy
+	}
+	members := c.Members
+	if r.filter != nil {
+		if filtered := r.filter(ctx, c); len(filtered) > 0 {
+			members = filtered
+		}
+	}
+	member, err := Pick(c.Strategy, members, c.Options, state, PickDeps{
 		Counter: r.counter,
 		Pricer:  r.pricer,
 		Rand:    r.rand,
@@ -96,6 +155,7 @@ func (r *Resolver) resolveEnabledByName(ctx context.Context, name string) (Resol
 		Model:      member.Model,
 		Credential: member.Credential,
 		ComboName:  c.Name,
+		Options:    c.Options,
 	}, true, nil
 }
 

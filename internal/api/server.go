@@ -232,6 +232,9 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *sdk
 	}
 	if optionState.comboService != nil {
 		s.mgmt.SetComboService(optionState.comboService)
+		if filter := authManager.ComboMemberFilter(); filter != nil {
+			optionState.comboService.Resolver().SetMemberFilter(filter)
+		}
 	}
 	if optionState.localPassword != "" {
 		s.mgmt.SetLocalPassword(optionState.localPassword)

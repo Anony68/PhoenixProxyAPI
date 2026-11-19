@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/Anony68/PhoenixProxyAPI/internal/combo"
 	"github.com/Anony68/PhoenixProxyAPI/internal/interfaces"
 	"github.com/Anony68/PhoenixProxyAPI/internal/runtime/executor/helps"
 	coreexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
@@ -335,9 +336,10 @@ func (h *BaseAPIHandler) executeStreamWithAuthManager(ctx context.Context, handl
 
 func (h *BaseAPIHandler) executeStreamWithAuthManagerFormats(ctx context.Context, entryProtocol, exitProtocol, modelName string, rawJSON []byte, alt string, allowImageModel bool, execOptions modelExecutionOptions) (<-chan []byte, http.Header, <-chan *interfaces.ErrorMessage) {
 	originalRequestedModel := modelName
+	var comboResolved combo.Combo
 	var comboCredential string
 	var comboErr *interfaces.ErrorMessage
-	modelName, rawJSON, comboCredential, comboErr = applyComboResolve(ctx, modelName, rawJSON)
+	modelName, rawJSON, comboCredential, comboResolved, comboErr = applyComboResolveFull(ctx, modelName, rawJSON)
 	if comboErr != nil {
 		errChan := make(chan *interfaces.ErrorMessage, 1)
 		errChan <- comboErr
@@ -376,6 +378,12 @@ func (h *BaseAPIHandler) executeStreamWithAuthManagerFormats(ctx context.Context
 	reqMeta[coreexecutor.RequestedModelMetadataKey] = originalRequestedModel
 	if comboCredential != "" {
 		reqMeta[coreexecutor.PinnedAuthMetadataKey] = comboCredential
+	}
+	if comboResolved.Name != "" {
+		reqMeta[coreexecutor.ComboFailoverMetadataKey] = comboResolved.Name
+		if comboResolved.Options.SkipCooldown {
+			reqMeta[coreexecutor.ComboSkipCooldownMetadataKey] = true
+		}
 	}
 	if errMsg := h.pinChatGPTWebFileOwner(ctx, reqMeta, providers, rawJSON); errMsg != nil {
 		errChan := make(chan *interfaces.ErrorMessage, 1)

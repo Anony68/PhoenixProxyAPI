@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/Anony68/PhoenixProxyAPI/internal/clienterror"
+	"github.com/Anony68/PhoenixProxyAPI/internal/combo"
 	"github.com/Anony68/PhoenixProxyAPI/internal/interfaces"
 	"github.com/Anony68/PhoenixProxyAPI/internal/runtime/executor/helps"
 	coreexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
@@ -46,9 +47,10 @@ func (h *BaseAPIHandler) executeWithAuthManager(ctx context.Context, handlerType
 
 func (h *BaseAPIHandler) executeWithAuthManagerFormats(ctx context.Context, entryProtocol, exitProtocol, modelName string, rawJSON []byte, alt string, allowImageModel bool, execOptions modelExecutionOptions) ([]byte, http.Header, *interfaces.ErrorMessage) {
 	originalRequestedModel := modelName
+	var comboResolved combo.Combo
 	var comboCredential string
 	var comboErr *interfaces.ErrorMessage
-	modelName, rawJSON, comboCredential, comboErr = applyComboResolve(ctx, modelName, rawJSON)
+	modelName, rawJSON, comboCredential, comboResolved, comboErr = applyComboResolveFull(ctx, modelName, rawJSON)
 	if comboErr != nil {
 		return nil, nil, comboErr
 	}
@@ -75,6 +77,12 @@ func (h *BaseAPIHandler) executeWithAuthManagerFormats(ctx context.Context, entr
 	reqMeta[coreexecutor.RequestedModelMetadataKey] = originalRequestedModel
 	if comboCredential != "" {
 		reqMeta[coreexecutor.PinnedAuthMetadataKey] = comboCredential
+	}
+	if comboResolved.Name != "" {
+		reqMeta[coreexecutor.ComboFailoverMetadataKey] = comboResolved.Name
+		if comboResolved.Options.SkipCooldown {
+			reqMeta[coreexecutor.ComboSkipCooldownMetadataKey] = true
+		}
 	}
 	if errMsg := h.pinChatGPTWebFileOwner(ctx, reqMeta, providers, rawJSON); errMsg != nil {
 		return nil, nil, errMsg
@@ -144,6 +152,13 @@ func (h *BaseAPIHandler) ExecuteCountWithAuthManager(ctx context.Context, handle
 
 func (h *BaseAPIHandler) executeCountWithAuthManager(ctx context.Context, handlerType, modelName string, rawJSON []byte, alt string, execOptions modelExecutionOptions) ([]byte, http.Header, *interfaces.ErrorMessage) {
 	originalRequestedModel := modelName
+	// Claude Code counts tokens with the same model name it chats with, which may be a combo.
+	var comboCredential string
+	var comboErr *interfaces.ErrorMessage
+	modelName, rawJSON, comboCredential, comboErr = applyComboPeek(ctx, modelName, rawJSON)
+	if comboErr != nil {
+		return nil, nil, comboErr
+	}
 	routeDecision := h.applyModelRouter(ctx, handlerType, modelName, rawJSON, false, execOptions)
 	if routeDecision.ExecutorPluginID != "" {
 		return h.countWithPluginExecutor(ctx, handlerType, modelName, originalRequestedModel, rawJSON, alt, routeDecision.ExecutorPluginID, execOptions)
@@ -156,6 +171,9 @@ func (h *BaseAPIHandler) executeCountWithAuthManager(ctx context.Context, handle
 	reqMeta := requestExecutionMetadata(ctx)
 	addCallerScopeMetadata(reqMeta, execOptions.CallerScope)
 	reqMeta[coreexecutor.RequestedModelMetadataKey] = originalRequestedModel
+	if comboCredential != "" {
+		reqMeta[coreexecutor.PinnedAuthMetadataKey] = comboCredential
+	}
 	addAuthSelectionModelMetadata(reqMeta, execOptions.AuthSelectionModel)
 	setReasoningEffortMetadata(reqMeta, handlerType, normalizedModel, rawJSON)
 	setServiceTierMetadata(reqMeta, rawJSON)

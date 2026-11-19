@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	kimiauth "github.com/Anony68/PhoenixProxyAPI/internal/auth/kimi"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
@@ -2200,4 +2201,74 @@ func TestKimiExecutor_ResponsesCompactionTriggerAndReplay_Issue6781(t *testing.T
 		t.Fatal("expected ExecuteStream(compaction_trigger) to fail on incomplete summary, got nil")
 	}
 	assertStatusErr(t, errIncStream, http.StatusBadGateway)
+}
+
+// Claude Code's mid-conversation tool changes (tool_addition / tool_removal blocks) make Kimi
+// reject the whole request; they must not reach the upstream body, and other content stays.
+func TestKimiExecutorClaudeRequestStripsToolChangeBlocks(t *testing.T) {
+	var upstreamBody []byte
+	ctx := context.WithValue(context.Background(), "cliproxy.roundtripper", kimiRoundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		var errRead error
+		upstreamBody, errRead = io.ReadAll(req.Body)
+		if errRead != nil {
+			return nil, errRead
+		}
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": []string{"application/json"}},
+			Body: io.NopCloser(strings.NewReader(
+				`{"id":"msg_test","type":"message","role":"assistant","model":"k2.5","content":[{"type":"text","text":"hello"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`,
+			)),
+		}, nil
+	}))
+	executor := NewKimiExecutor(&config.Config{})
+	auth := &cliproxyauth.Auth{Attributes: map[string]string{}, Metadata: map[string]any{"access_token": "test-token"}}
+	payload := []byte(`{"model":"kimi-k2.5","max_tokens":32,"messages":[` +
+		`{"role":"user","content":"hello"},` +
+		`{"role":"system","content":[{"type":"tool_addition","tools":[{"name":"x"}]}]},` +
+		`{"role":"system","content":[{"type":"text","text":"keep me"},{"type":"tool_removal","names":["y"]}]},` +
+		`{"role":"user","content":"again"}]}`)
+	if _, err := executor.Execute(ctx, auth, cliproxyexecutor.Request{Model: "kimi-k2.5", Payload: payload}, cliproxyexecutor.Options{SourceFormat: sdktranslator.FormatClaude, OriginalRequest: payload}); err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if strings.Contains(string(upstreamBody), "tool_addition") || strings.Contains(string(upstreamBody), "tool_removal") {
+		t.Fatalf("tool change blocks reached Kimi: %s", upstreamBody)
+	}
+	if !strings.Contains(string(upstreamBody), "keep me") || !strings.Contains(string(upstreamBody), "again") {
+		t.Fatalf("other content was lost: %s", upstreamBody)
+	}
+}
+
+// Kimi serves Claude-format requests through the embedded Claude executor; its usage records
+// must still say provider "kimi", which is what the request log viewer shows.
+func TestKimiExecutorClaudeRequestRecordsKimiProvider(t *testing.T) {
+	pluginName := "test-kimi-claude-usage-provider"
+	plugin := &captureAnyProviderUsagePlugin{records: make(chan coreusage.Record, 4)}
+	coreusage.RegisterNamedPlugin(pluginName, plugin)
+	t.Cleanup(func() { coreusage.RegisterNamedPlugin(pluginName, noopClaudeUsagePlugin{}) })
+
+	ctx := context.WithValue(context.Background(), "cliproxy.roundtripper", kimiRoundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		_, _ = io.ReadAll(req.Body)
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": []string{"application/json"}},
+			Body: io.NopCloser(strings.NewReader(
+				`{"id":"msg_test","type":"message","role":"assistant","model":"k2.5","content":[{"type":"text","text":"hello"}],"stop_reason":"end_turn","usage":{"input_tokens":3,"output_tokens":2}}`,
+			)),
+		}, nil
+	}))
+	executor := NewKimiExecutor(&config.Config{})
+	auth := &cliproxyauth.Auth{Provider: "kimi", Attributes: map[string]string{}, Metadata: map[string]any{"access_token": "test-token"}}
+	payload := []byte(`{"model":"kimi-k2.5","max_tokens":32,"messages":[{"role":"user","content":"hello"}]}`)
+	if _, err := executor.Execute(ctx, auth, cliproxyexecutor.Request{Model: "kimi-k2.5", Payload: payload}, cliproxyexecutor.Options{SourceFormat: sdktranslator.FormatClaude, OriginalRequest: payload}); err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	select {
+	case record := <-plugin.records:
+		if record.Provider != "kimi" {
+			t.Fatalf("usage provider = %q, want kimi", record.Provider)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no usage record published")
+	}
 }

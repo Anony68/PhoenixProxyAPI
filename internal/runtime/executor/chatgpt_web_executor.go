@@ -21,6 +21,7 @@ import (
 	sdktranslator "github.com/Anony68/PhoenixProxyAPI/sdk/translator"
 	"github.com/MoeForge/moego/ojson"
 	"github.com/google/uuid"
+	log "github.com/sirupsen/logrus"
 	"github.com/tiktoken-go/tokenizer"
 )
 
@@ -428,7 +429,16 @@ func chatGPTWebToolChoice(choice ojson.Result) (required bool, forced string) {
 	return false, ""
 }
 
+// chatGPTWebToolCallsSatisfy is the strict check that decides a retry: arguments must also match
+// the local copy of the tool schema.
 func chatGPTWebToolCallsSatisfy(plan *chatGPTWebRequestPlan, calls []clientchatgptweb.ToolCall) bool {
+	return chatGPTWebToolCallsCheck(plan, calls, true)
+}
+
+// chatGPTWebToolCallsCheck verifies each call has JSON-object arguments and a known tool name,
+// plus the requested tool choice. With checkSchema it also validates the arguments against the
+// tool schema.
+func chatGPTWebToolCallsCheck(plan *chatGPTWebRequestPlan, calls []clientchatgptweb.ToolCall, checkSchema bool) bool {
 	for _, call := range calls {
 		arguments := strings.TrimSpace(call.Function.Arguments)
 		if arguments == "" {
@@ -439,7 +449,7 @@ func chatGPTWebToolCallsSatisfy(plan *chatGPTWebRequestPlan, calls []clientchatg
 		}
 		if plan != nil && plan.tools {
 			rawSchema, ok := plan.toolSchemas[call.Function.Name]
-			if !ok || !validateChatGPTWebJSON(rawSchema, ojson.Parse(arguments)) {
+			if !ok || (checkSchema && !validateChatGPTWebJSON(rawSchema, ojson.Parse(arguments))) {
 				return false
 			}
 		}
@@ -461,7 +471,10 @@ func chatGPTWebToolCallsSatisfy(plan *chatGPTWebRequestPlan, calls []clientchatg
 }
 
 func validateChatGPTWebResult(plan *chatGPTWebRequestPlan, result clientchatgptweb.ConversationResult) error {
-	if !chatGPTWebToolCallsSatisfy(plan, result.ToolCalls) {
+	// A required or forced tool choice keeps the schema guarantee; with tool_choice auto the
+	// client gets calls whose arguments only miss the local schema and validates them itself.
+	strict := plan != nil && (plan.requiredTool || plan.forcedTool != "")
+	if !chatGPTWebToolCallsCheck(plan, result.ToolCalls, strict) {
 		return statusErr{code: http.StatusBadGateway, msg: "chatgpt-web upstream did not satisfy the requested tool choice or valid JSON arguments", streamTruncated: true}
 	}
 	if plan != nil && plan.jsonOutput && len(result.ToolCalls) == 0 {
@@ -682,6 +695,11 @@ type chatGPTWebAccumulator struct {
 	// snapshots that alternate between two messages do not re-emit their text.
 	emittedByID   map[string]string
 	activeChannel string
+	// textByID and textOrder record each assistant message's full text in first-seen order.
+	// ChatGPT can stream two copies of one answer under different message ids, alternating;
+	// the deltas of both land in result.Text interleaved, so the final text is rebuilt here.
+	textByID  map[string]string
+	textOrder []string
 }
 
 func newChatGPTWebAccumulator(model string, now time.Time, onDelta func(text, reasoning string)) *chatGPTWebAccumulator {
@@ -724,7 +742,42 @@ func (a *chatGPTWebAccumulator) appendReasoningDelta(delta string) {
 func (a *chatGPTWebAccumulator) emitTextSnapshot(text string) {
 	delta := chatGPTWebDelta(a.patch.emittedText, text)
 	a.patch.emittedText = text
+	a.recordMessageText(text)
 	a.appendTextDelta(delta)
+}
+
+func (a *chatGPTWebAccumulator) recordMessageText(text string) {
+	if a.textByID == nil {
+		a.textByID = map[string]string{}
+	}
+	id := a.patch.messageID
+	if _, seen := a.textByID[id]; !seen {
+		a.textOrder = append(a.textOrder, id)
+	}
+	a.textByID[id] = text
+}
+
+// answerText joins the assistant messages in first-seen order and drops a message whose final
+// text exactly repeats one already kept. Distinct messages (a continuation that repeats a prefix)
+// are kept. Without a duplicate, result.Text is returned unchanged.
+func (a *chatGPTWebAccumulator) answerText() string {
+	if len(a.textOrder) < 2 {
+		return a.result.Text
+	}
+	seen := map[string]bool{}
+	var kept []string
+	for _, id := range a.textOrder {
+		text := a.textByID[id]
+		if seen[text] {
+			continue
+		}
+		seen[text] = true
+		kept = append(kept, text)
+	}
+	if len(kept) == len(a.textOrder) {
+		return a.result.Text
+	}
+	return strings.Join(kept, "")
 }
 
 func (a *chatGPTWebAccumulator) emitReasoningSnapshot(text string) {
@@ -1065,7 +1118,17 @@ func (e *ChatGPTWebExecutor) consumeTurn(ctx context.Context, plan *chatGPTWebRe
 				break
 			}
 			if turn.webSocket == nil {
-				return accumulator, statusErr{code: http.StatusBadGateway, msg: "chatgpt-web upstream requested an unavailable WebSocket handoff", streamTruncated: true}
+				// A long prompt makes ChatGPT move the answer to a WebSocket topic even on a
+				// non-streaming turn, which opened no socket up front; open one now.
+				var ws clientchatgptweb.ConversationWebSocket
+				var errDial error
+				if turn.client != nil && turn.state != nil && !turn.state.Request.Anonymous {
+					ws, errDial = e.dialWebSocket(ctx, turn.client, turn.state.Request)
+				}
+				if errDial != nil || ws == nil {
+					return accumulator, statusErr{code: http.StatusBadGateway, msg: "chatgpt-web upstream requested an unavailable WebSocket handoff", streamTruncated: true}
+				}
+				turn.webSocket = ws
 			}
 			body, err = turn.webSocket.Stream(ctx, accumulator.handoffTopic)
 			if err != nil {
@@ -1094,6 +1157,7 @@ func (e *ChatGPTWebExecutor) consumeTurn(ctx context.Context, plan *chatGPTWebRe
 			if !accumulator.done {
 				return accumulator, statusErr{code: http.StatusBadGateway, msg: "chatgpt-web upstream stream ended before a terminal event", streamTruncated: true}
 			}
+			accumulator.result.Text = accumulator.answerText()
 			return accumulator, nil
 		}
 		if segment == 2 {
@@ -1262,7 +1326,8 @@ func chatGPTWebNeedsToolRetry(accumulator *chatGPTWebAccumulator) bool {
 	if len(accumulator.result.ToolCalls) > 0 {
 		return false
 	}
-	if accumulator.nativeToolCall && strings.TrimSpace(accumulator.result.Text) == "" {
+	// An empty reply (ChatGPT built-in tool use, or nothing at all) gives the client nothing to act on.
+	if strings.TrimSpace(accumulator.result.Text) == "" {
 		return true
 	}
 	return chatGPTWebSandboxRefusal(accumulator.result.Text)
@@ -1282,6 +1347,34 @@ func chatGPTWebSandboxRefusal(text string) bool {
 		}
 	}
 	return false
+}
+
+// logChatGPTWebToolAttempt records one tool-mode attempt as metadata only (no text), so a turn
+// that ends without a usable tool call can be diagnosed from the server log.
+func logChatGPTWebToolAttempt(provider, authID string, attempt int, plan *chatGPTWebRequestPlan, acc *chatGPTWebAccumulator) {
+	log.WithFields(log.Fields{
+		"provider":    provider,
+		"auth":        authID,
+		"attempt":     attempt + 1,
+		"text_len":    len(acc.result.Text),
+		"tool_calls":  len(acc.result.ToolCalls),
+		"native_tool": acc.nativeToolCall,
+		"refusal":     chatGPTWebSandboxRefusal(acc.result.Text),
+		"schema_ok":   chatGPTWebToolCallsSatisfy(plan, acc.result.ToolCalls),
+	}).Info("web tool attempt")
+}
+
+// chatGPTWebUnusableToolTurn reports a final tool-mode answer the client cannot act on: no tool
+// call and either an empty reply or only a ChatGPT built-in tool call. Returning it as success
+// made agent clients end the turn silently ("done") with nothing done.
+func chatGPTWebUnusableToolTurn(provider string, acc *chatGPTWebAccumulator) error {
+	if acc == nil || len(acc.result.ToolCalls) > 0 {
+		return nil
+	}
+	if acc.nativeToolCall || strings.TrimSpace(acc.result.Text) == "" {
+		return statusErr{code: http.StatusBadGateway, msg: provider + " model answered with an empty reply or its own built-in tools instead of the client's tools; retry the request", streamTruncated: true}
+	}
+	return nil
 }
 
 func (e *ChatGPTWebExecutor) executeToolTurns(ctx context.Context, record *cliproxyauth.Auth, plan *chatGPTWebRequestPlan, opts cliproxyexecutor.Options) (*chatGPTWebTurn, *chatGPTWebAccumulator, *cliproxyauth.Auth, error) {
@@ -1304,7 +1397,7 @@ func (e *ChatGPTWebExecutor) executeToolTurns(ctx context.Context, record *clipr
 				Content: clientchatgptweb.ConversationContent{ContentType: "text", Parts: []any{chatGPTWebRefusalRetryInstruction}},
 			})
 		}
-		turn, updatedAuth, err := e.openTurn(ctx, currentAuth, plan, currentRequest, opts)
+		turn, updatedAuth, err := e.openTurnFitting(ctx, currentAuth, plan, currentRequest, opts)
 		if err != nil {
 			return nil, nil, currentAuth, err
 		}
@@ -1316,9 +1409,13 @@ func (e *ChatGPTWebExecutor) executeToolTurns(ctx context.Context, record *clipr
 		}
 		accumulator.result.ToolCalls = parseChatGPTWebToolCalls(accumulator.result.Text)
 		lastTurn, lastAccumulator = turn, accumulator
+		logChatGPTWebToolAttempt(authchatgptweb.Provider, currentAuth.ID, attempt, plan, accumulator)
 		if chatGPTWebToolCallsSatisfy(plan, accumulator.result.ToolCalls) && !chatGPTWebNeedsToolRetry(accumulator) {
 			break
 		}
+	}
+	if err := chatGPTWebUnusableToolTurn(authchatgptweb.Provider, lastAccumulator); err != nil {
+		return nil, nil, currentAuth, err
 	}
 	return lastTurn, lastAccumulator, currentAuth, nil
 }
@@ -1340,7 +1437,7 @@ func (e *ChatGPTWebExecutor) Execute(ctx context.Context, record *cliproxyauth.A
 	if plan.tools {
 		turn, accumulator, currentAuth, err = e.executeToolTurns(ctx, record, plan, opts)
 	} else {
-		turn, currentAuth, err = e.openTurn(ctx, record, plan, plan.request, opts)
+		turn, currentAuth, err = e.openTurnFitting(ctx, record, plan, plan.request, opts)
 		if err == nil {
 			accumulator, err = e.consumeTurn(ctx, plan, turn, opts, nil)
 			turn.close()
@@ -1379,7 +1476,7 @@ func (e *ChatGPTWebExecutor) ExecuteStream(ctx context.Context, record *cliproxy
 	if plan.tools {
 		return e.executeToolStream(ctx, record, plan, opts, reporter)
 	}
-	turn, currentAuth, err := e.openTurn(ctx, record, plan, plan.request, opts)
+	turn, currentAuth, err := e.openTurnFitting(ctx, record, plan, plan.request, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -1693,7 +1790,7 @@ func (e *chatGPTWebStreamEmitter) complete(result clientchatgptweb.ConversationR
 }
 
 func (e *ChatGPTWebExecutor) executeToolStream(ctx context.Context, record *cliproxyauth.Auth, plan *chatGPTWebRequestPlan, opts cliproxyexecutor.Options, reporter *helps.UsageReporter) (*cliproxyexecutor.StreamResult, error) {
-	turn, currentAuth, err := e.openTurn(ctx, record, plan, plan.request, opts)
+	turn, currentAuth, err := e.openTurnFitting(ctx, record, plan, plan.request, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -1722,11 +1819,10 @@ func (e *ChatGPTWebExecutor) produceToolStream(ctx context.Context, record *clip
 			return err
 		}
 		accumulator.result.ToolCalls = parseChatGPTWebToolCalls(accumulator.result.Text)
+		logChatGPTWebToolAttempt(authchatgptweb.Provider, currentAuth.ID, attempt, plan, accumulator)
 		invalidToolChoice := !chatGPTWebToolCallsSatisfy(plan, accumulator.result.ToolCalls)
-		if invalidToolChoice || chatGPTWebNeedsToolRetry(accumulator) {
-			if attempt >= 2 {
-				return statusErr{code: http.StatusBadGateway, msg: "chatgpt-web upstream did not satisfy the requested tool choice or valid JSON arguments", streamTruncated: true}
-			}
+		// The last attempt falls through to validateChatGPTWebResult, which decides acceptance.
+		if (invalidToolChoice || chatGPTWebNeedsToolRetry(accumulator)) && attempt < 2 {
 			currentRequest = plan.request
 			currentRequest.ConversationID = accumulator.patch.conversationID
 			currentRequest.ParentMessageID = accumulator.patch.messageID
@@ -1739,13 +1835,16 @@ func (e *ChatGPTWebExecutor) produceToolStream(ctx context.Context, record *clip
 				Author:  clientchatgptweb.ConversationAuthor{Role: "user"},
 				Content: clientchatgptweb.ConversationContent{ContentType: "text", Parts: []any{chatGPTWebRefusalRetryInstruction}},
 			})
-			currentTurn, currentAuth, err = e.openTurn(ctx, currentAuth, plan, currentRequest, opts)
+			currentTurn, currentAuth, err = e.openTurnFitting(ctx, currentAuth, plan, currentRequest, opts)
 			if err != nil {
 				return err
 			}
 			continue
 		}
 
+		if err := chatGPTWebUnusableToolTurn(authchatgptweb.Provider, accumulator); err != nil {
+			return err
+		}
 		result := e.completeResult(plan, accumulator)
 		result.ID = emitter.responseID
 		if err := validateChatGPTWebResult(plan, result); err != nil {
@@ -1776,4 +1875,132 @@ func (e *ChatGPTWebExecutor) produceToolStream(ctx context.Context, record *clip
 		return nil
 	}
 	return fmt.Errorf("chatgpt-web: unreachable refusal retry state")
+}
+
+// WebProbeNoTrimMetadataKey turns off the 413 trimming for one request. The webprobe command sets
+// it so it measures the size ChatGPT web really accepts instead of a trimmed success.
+const WebProbeNoTrimMetadataKey = "web_probe_no_trim"
+
+// chatGPTWebTrimNote replaces the turns dropped to fit ChatGPT web's message size limit.
+const chatGPTWebTrimNote = "[Earlier turns of this conversation were omitted because ChatGPT web rejected the full history as too large. Continue from the messages below.]\n\n"
+
+// openTurnFitting opens a turn and, when ChatGPT web answers 413 (the conversation is longer
+// than it accepts), retries with older turns dropped, halving the text budget each time. Agent
+// clients resend their whole history every turn, which other providers accept and ChatGPT web
+// does not; without this the client shows a misleading "request too large" error.
+func (e *ChatGPTWebExecutor) openTurnFitting(ctx context.Context, record *cliproxyauth.Auth, plan *chatGPTWebRequestPlan, req clientchatgptweb.ConversationRequest, opts cliproxyexecutor.Options) (*chatGPTWebTurn, *cliproxyauth.Auth, error) {
+	if noTrim, _ := opts.Metadata[WebProbeNoTrimMetadataKey].(bool); noTrim {
+		return e.openTurn(ctx, record, plan, req, opts)
+	}
+	turn, currentAuth, err := e.openTurn(ctx, record, plan, req, opts)
+	for attempt := 0; attempt < 3 && chatGPTWebErrorStatus(err) == http.StatusRequestEntityTooLarge; attempt++ {
+		size := chatGPTWebConversationChars(req.Messages)
+		trimmed, ok := trimChatGPTWebConversation(req.Messages, size/2)
+		if !ok {
+			break
+		}
+		req.Messages = trimmed
+		authID := ""
+		if currentAuth != nil {
+			authID = currentAuth.ID
+		}
+		log.WithFields(log.Fields{"auth": authID, "from_chars": size, "to_chars": chatGPTWebConversationChars(trimmed), "messages": len(trimmed)}).Info("chatgpt-web conversation trimmed after 413")
+		turn, currentAuth, err = e.openTurn(ctx, currentAuth, plan, req, opts)
+	}
+	if chatGPTWebErrorStatus(err) == http.StatusRequestEntityTooLarge {
+		return nil, currentAuth, statusErr{code: http.StatusRequestEntityTooLarge, msg: "chatgpt-web: ChatGPT web rejects this conversation as too long even after dropping older turns; start a new session or compact it with another model"}
+	}
+	return turn, currentAuth, err
+}
+
+func chatGPTWebConversationChars(messages []clientchatgptweb.ConversationMessage) int {
+	total := 0
+	for _, message := range messages {
+		for _, part := range message.Content.Parts {
+			if text, ok := part.(string); ok {
+				total += len(text)
+			}
+		}
+	}
+	return total
+}
+
+// trimChatGPTWebConversation drops the oldest turns until the text fits budget. System messages,
+// the message carrying the tool protocol, and the last message are kept; if they alone exceed the
+// budget, the longest text part is cut in the middle. It reports false when nothing could change.
+func trimChatGPTWebConversation(messages []clientchatgptweb.ConversationMessage, budget int) ([]clientchatgptweb.ConversationMessage, bool) {
+	if budget <= 0 || len(messages) == 0 {
+		return messages, false
+	}
+	keep := make([]bool, len(messages))
+	for i := range keep {
+		keep[i] = true
+	}
+	protected := func(i int) bool {
+		if i == len(messages)-1 || messages[i].Author.Role == "system" {
+			return true
+		}
+		for _, part := range messages[i].Content.Parts {
+			if text, ok := part.(string); ok && strings.Contains(text, "<tool_calling_protocol>") {
+				return true
+			}
+		}
+		return false
+	}
+	size := chatGPTWebConversationChars(messages)
+	dropped := false
+	for i := range messages {
+		if size <= budget {
+			break
+		}
+		if protected(i) {
+			continue
+		}
+		keep[i] = false
+		dropped = true
+		size -= chatGPTWebConversationChars(messages[i : i+1])
+	}
+	out := make([]clientchatgptweb.ConversationMessage, 0, len(messages))
+	for i, message := range messages {
+		if keep[i] {
+			message.Content.Parts = append([]any(nil), message.Content.Parts...)
+			out = append(out, message)
+		}
+	}
+	cut := false
+	if size > budget {
+		// The kept messages alone are too large: shorten the longest text part around its middle.
+		mi, pi, longest := -1, -1, 0
+		for i, message := range out {
+			for j, part := range message.Content.Parts {
+				if text, ok := part.(string); ok && len(text) > longest {
+					mi, pi, longest = i, j, len(text)
+				}
+			}
+		}
+		if mi >= 0 {
+			text := out[mi].Content.Parts[pi].(string)
+			keepChars := longest - (size - budget)
+			if keepChars < 2000 {
+				keepChars = 2000
+			}
+			if keepChars < longest {
+				head, tail := keepChars/2, keepChars/2
+				out[mi].Content.Parts[pi] = text[:head] + fmt.Sprintf("\n[... %d characters omitted to fit ChatGPT web ...]\n", longest-keepChars) + text[len(text)-tail:]
+				cut = true
+			}
+		}
+	}
+	if dropped {
+		for i := range out {
+			if out[i].Author.Role == "system" || len(out[i].Content.Parts) == 0 {
+				continue
+			}
+			if text, ok := out[i].Content.Parts[0].(string); ok {
+				out[i].Content.Parts[0] = chatGPTWebTrimNote + text
+			}
+			break
+		}
+	}
+	return out, dropped || cut
 }

@@ -31,7 +31,7 @@ go test ./... # Run all tests
 go test -v -run TestName ./path/to/pkg # Run single test
 go build -o test-output ./cmd/server && rm test-output # Verify compile (REQUIRED after changes)
 ```
-- Subcommands: `code` (launch Claude Code against the proxy; same as the small `cmd/phoenix` launcher in `internal/launcher/`, see `claude-code-router` in `config.example.yaml`), `discover`
+- Subcommands: `code` (launch Claude Code against the proxy; same as the small `cmd/phoenix` launcher in `internal/launcher/`, see `claude-code-router` in `config.example.yaml`), `discover`, `webprobe` (measure chatgpt-web/gemini-web size and recall limits with real requests)
 - Launcher binaries for `GET /install.sh` and `GET /install.ps1`: `scripts/build-launcher.sh <dir>`, deploy to `<static>/launcher/`
 - Common flags: `--config <path>`, `--tui`, `--standalone`, `--local-model`, `--no-browser`, `--oauth-callback-port <port>`
 

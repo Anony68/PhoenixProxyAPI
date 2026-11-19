@@ -32,29 +32,51 @@ func ComboModelExists(name string) bool {
 }
 
 func applyComboResolve(ctx context.Context, modelName string, rawJSON []byte) (string, []byte, string, *interfaces.ErrorMessage) {
+	model, body, credential, _, errMsg := applyComboResolveMode(ctx, modelName, rawJSON, true)
+	return model, body, credential, errMsg
+}
+
+// applyComboResolveFull additionally returns the resolved combo so execution can enable
+// cross-member failover metadata.
+func applyComboResolveFull(ctx context.Context, modelName string, rawJSON []byte) (string, []byte, string, combo.Combo, *interfaces.ErrorMessage) {
+	return applyComboResolveMode(ctx, modelName, rawJSON, true)
+}
+
+// applyComboPeek resolves a combo for a side request (token counting) without advancing the
+// combo's rotation, so the count does not change which member serves the next real request.
+func applyComboPeek(ctx context.Context, modelName string, rawJSON []byte) (string, []byte, string, *interfaces.ErrorMessage) {
+	model, body, credential, _, errMsg := applyComboResolveMode(ctx, modelName, rawJSON, false)
+	return model, body, credential, errMsg
+}
+
+func applyComboResolveMode(ctx context.Context, modelName string, rawJSON []byte, advance bool) (string, []byte, string, combo.Combo, *interfaces.ErrorMessage) {
 	svc := combo.Current()
 	if svc == nil {
-		return modelName, rawJSON, "", enforceModelACL(ctx, modelName)
+		return modelName, rawJSON, "", combo.Combo{}, enforceModelACL(ctx, modelName)
 	}
-	resolved, ok, err := svc.Resolve(ctx, modelName)
+	resolve := svc.Resolve
+	if !advance {
+		resolve = svc.Peek
+	}
+	resolved, ok, err := resolve(ctx, modelName)
 	if err != nil {
-		return modelName, rawJSON, "", &interfaces.ErrorMessage{
+		return modelName, rawJSON, "", combo.Combo{}, &interfaces.ErrorMessage{
 			StatusCode: http.StatusInternalServerError,
 			Error:      fmt.Errorf("combo resolve: %w", err),
 		}
 	}
 	if !ok {
-		return modelName, rawJSON, "", enforceModelACL(ctx, modelName)
+		return modelName, rawJSON, "", combo.Combo{}, enforceModelACL(ctx, modelName)
 	}
 	if errMsg := enforceComboACL(ctx, resolved.ComboName); errMsg != nil {
-		return modelName, rawJSON, "", errMsg
+		return modelName, rawJSON, "", combo.Combo{}, errMsg
 	}
 	if len(rawJSON) > 0 {
 		doc := ojson.NewDoc(rawJSON)
 		_ = doc.Set("model", resolved.Model)
 		rawJSON = doc.Bytes()
 	}
-	return resolved.Model, rawJSON, resolved.Credential, nil
+	return resolved.Model, rawJSON, resolved.Credential, combo.Combo{Name: resolved.ComboName, Options: resolved.Options}, nil
 }
 
 // requestKey returns the API Manager key that authenticated ctx; ok is false for other access providers.

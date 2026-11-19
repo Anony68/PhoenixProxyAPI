@@ -76,6 +76,21 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "code" {
 		os.Exit(launcher.Main(os.Args[1:]))
 	}
+	if len(os.Args) > 1 && os.Args[1] == "webprobe" {
+		probeFlags := flag.NewFlagSet("webprobe", flag.ExitOnError)
+		configPathFlag := probeFlags.String("config", DefaultConfigPath, "Configure File Path")
+		provider := probeFlags.String("provider", "chatgpt-web", "Web provider: chatgpt-web or gemini-web")
+		model := probeFlags.String("model", "", "Model id, e.g. gpt-6.1-sol-wm or gemini-4-argon")
+		authName := probeFlags.String("auth", "", "Credential file name (default: first enabled credential of the provider)")
+		minChars := probeFlags.Int("min", 16000, "First prompt size in characters")
+		maxChars := probeFlags.Int("max", 4000000, "Largest prompt size to try in characters")
+		recall := probeFlags.Bool("recall", true, "Also measure how much of the prompt the model can read back")
+		_ = probeFlags.Parse(os.Args[2:])
+		os.Exit(cmd.DoWebProbe(cmd.WebProbeOptions{
+			ConfigPath: *configPathFlag, Provider: *provider, Model: *model, AuthName: *authName,
+			MinChars: *minChars, MaxChars: *maxChars, Recall: *recall, Out: os.Stdout,
+		}))
+	}
 	if len(os.Args) > 1 && os.Args[1] == "discover" {
 		discoverFlags := flag.NewFlagSet("discover", flag.ExitOnError)
 		timeoutSec := discoverFlags.Int("timeout", 3, "Discovery timeout in seconds")

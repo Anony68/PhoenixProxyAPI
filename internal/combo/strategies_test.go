@@ -141,3 +141,30 @@ func (m mapPricer) PricePer1k(model string) (float64, bool) {
 	}
 	return e.v, e.ok
 }
+
+// Peek resolves like Resolve but must not advance round-robin, so a token count before a turn
+// does not change which member serves the turn.
+func TestPeekDoesNotAdvanceRoundRobin(t *testing.T) {
+	now := time.Now().UTC()
+	store := NewMemoryStore()
+	_ = store.Create(context.Background(), Combo{
+		ID: "rr", Name: "pool", Strategy: StrategyRoundRobin, Enabled: true,
+		Members:   []Member{{Model: "a"}, {Model: "b"}},
+		CreatedAt: now, UpdatedAt: now,
+	})
+	r := NewResolver(store, nil)
+	ctx := context.Background()
+	first, _, _ := r.Peek(ctx, "pool")
+	again, ok, err := r.Peek(ctx, "phoenix/pool")
+	if err != nil || !ok || again.Model != first.Model {
+		t.Fatalf("peek moved: first=%q again=%q ok=%v err=%v", first.Model, again.Model, ok, err)
+	}
+	got1, _, _ := r.Resolve(ctx, "pool")
+	got2, _, _ := r.Resolve(ctx, "pool")
+	if got1.Model != first.Model || got2.Model == got1.Model {
+		t.Fatalf("resolve after peek: %q then %q, peek saw %q", got1.Model, got2.Model, first.Model)
+	}
+	if _, ok, _ := r.Peek(ctx, "plain-model"); ok {
+		t.Fatal("non-combo name must not resolve")
+	}
+}

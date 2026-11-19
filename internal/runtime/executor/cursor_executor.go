@@ -442,14 +442,17 @@ func (run *cursorRun) drive(ctx context.Context, turn *cursorTurn) error {
 	turn.bridgeTools, turn.platform, turn.todoHistory = run.req.bridgeTools, run.req.platform, run.req.todoHistory
 	stop := context.AfterFunc(ctx, run.conn.Close)
 	defer stop()
-	// OmniRoute parity (CURSOR_STREAM_TIMEOUT_MS, default 300 s): a safety cap on
-	// one turn so a stuck upstream cannot hold the response open forever.
-	safety := time.AfterFunc(cursorStreamTimeout(), func() {
+	// OmniRoute parity (CURSOR_STREAM_TIMEOUT_MS, default 300 s): an idle timeout
+	// on one turn. The timer resets on every successful frame read so a long but
+	// active turn is not killed; only a stuck upstream triggers it.
+	turn.resetTimeout = func() {}
+	timer := time.AfterFunc(cursorStreamTimeout(), func() {
 		turn.timedOut.Store(true)
-		log.Debug("cursor executor: stream safety timeout fired")
+		log.Debug("cursor executor: stream idle timeout fired")
 		run.conn.Close()
 	})
-	defer safety.Stop()
+	defer timer.Stop()
+	turn.resetTimeout = func() { timer.Reset(cursorStreamTimeout()) }
 	return turn.drive(ctx, run.conn.resp.Body, run.conn.Write)
 }
 
@@ -530,8 +533,9 @@ type cursorTurn struct {
 	platform        string
 	todoHistory     []helps.CursorTodoHistoryItem
 	// coldResume marks a bridged built-in call: its result cannot resume on this stream.
-	coldResume bool
-	timedOut   atomic.Bool
+	coldResume   bool
+	timedOut     atomic.Bool
+	resetTimeout func()
 }
 
 func newCursorTurn(model string, emit func([]byte)) *cursorTurn {
@@ -781,6 +785,9 @@ func (t *cursorTurn) drive(ctx context.Context, body io.Reader, write func([]byt
 				break
 			}
 			return err
+		}
+		if t.resetTimeout != nil {
+			t.resetTimeout()
 		}
 		t.handleFrame(flags, payload, write)
 	}

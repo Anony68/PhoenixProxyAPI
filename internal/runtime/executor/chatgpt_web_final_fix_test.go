@@ -338,6 +338,54 @@ func TestChatGPTWebExecutorReadsWebSocketHandoff(t *testing.T) {
 	}
 }
 
+// A non-streaming turn opens no socket up front; a handoff must open one on demand.
+func TestChatGPTWebExecutorNonStreamingOpensSocketForHandoff(t *testing.T) {
+	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		for {
+			_, raw, err := conn.ReadMessage()
+			if err != nil {
+				return
+			}
+			if !strings.Contains(string(raw), "conversation-turn-handoff") {
+				continue
+			}
+			frame := ojson.NewDocString(`{"type":"message","topic_id":"conversation-turn-handoff","payload":{"payload":{"encoded_item":""}}}`)
+			_ = frame.Set("payload.payload.encoded_item", chatGPTWebTextSSE("via websocket", "message-handoff", "conversation-handoff"))
+			_ = conn.WriteMessage(websocket.TextMessage, frame.Bytes())
+		}
+	}))
+	defer server.Close()
+	wsURL := "ws" + strings.TrimPrefix(server.URL, "http")
+	client := &chatGPTWebScriptedClient{}
+	client.do = func(_ context.Context, _ string, rawURL string, _ http.Header, _ []byte) (*http.Response, error) {
+		switch {
+		case strings.HasSuffix(rawURL, "/celsius/ws/user"):
+			return chatGPTWebHTTPResponse(http.StatusOK, `{"websocket_url":"`+wsURL+`"}`), nil
+		case strings.HasSuffix(rawURL, "/f/conversation"):
+			return chatGPTWebHTTPResponse(http.StatusOK, "event: server_ste_metadata\ndata: {\"type\":\"server_ste_metadata\",\"metadata\":{\"turn_exchange_id\":\"handoff\"}}\n\ndata: [DONE]\n\n"), nil
+		default:
+			return chatGPTWebHTTPResponse(http.StatusOK, `{}`), nil
+		}
+	}
+	fixture := newChatGPTWebExecutorFixture(nil)
+	fixture.executor.newClient = func(*authchatgptweb.Runtime) (clientchatgptweb.Client, error) { return client, nil }
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	resp, err := fixture.executor.Execute(ctx, chatGPTWebTestAuth(), chatGPTWebExecutorRequest("chatgpt-web/gpt-5", []byte(`{"model":"chatgpt-web/gpt-5","messages":[{"role":"user","content":"hello"}]}`)), cliproxyexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ojson.GetBytes(resp.Payload, "choices.0.message.content").String(); got != "via websocket" {
+		t.Fatalf("WebSocket handoff content=%q", got)
+	}
+}
+
 func TestChatGPTWebExecutorPersistsTerminalRenewalBeforeFailover(t *testing.T) {
 	fixture := newChatGPTWebExecutorFixture(nil)
 	fixture.client.response = func(int, []byte) *http.Response {

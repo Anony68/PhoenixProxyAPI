@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	"github.com/Anony68/PhoenixProxyAPI/internal/runtime/executor/helps"
@@ -280,5 +281,37 @@ func TestCursorRunSafetyTimeout(t *testing.T) {
 	run.finish(turn, err)
 	if se, ok := err.(statusErr); !ok || se.code != http.StatusGatewayTimeout {
 		t.Fatalf("err = %v, want 504 timeout", err)
+	}
+}
+
+func TestCursorRunIdleTimeoutResetsOnFrame(t *testing.T) {
+	t.Setenv("CURSOR_STREAM_TIMEOUT_MS", "50")
+	reqR, reqW := io.Pipe()
+	respR, respW := io.Pipe()
+	go func() { _, _ = io.Copy(io.Discard, reqR) }()
+	conn := &cursorConn{resp: &http.Response{Body: respR}, pw: reqW, cancel: func() {}}
+	run := &cursorRun{req: &cursorRequest{}, session: helps.CursorSessions.Open("idle-timeout-test", conn, nil), conn: conn}
+	turn := newCursorTurn("cursor/auto", nil)
+
+	// Feed a text frame every 30ms for 150ms, then close. Total elapsed exceeds
+	// the 50ms timeout but each gap is shorter, so the turn must complete.
+	go func() {
+		for i := 0; i < 5; i++ {
+			frame := helps.CursorConnectFrame(pbMsg(1, pbMsg(1, pbStr(1, "hello"))))
+			if _, err := respW.Write(frame); err != nil {
+				return
+			}
+			time.Sleep(30 * time.Millisecond)
+		}
+		respW.Close()
+	}()
+
+	err := run.drive(context.Background(), turn)
+	run.finish(turn, err)
+	if err != nil {
+		t.Fatalf("err = %v, want nil", err)
+	}
+	if turn.content.Len() == 0 {
+		t.Fatal("expected text content")
 	}
 }

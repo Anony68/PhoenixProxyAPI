@@ -15,6 +15,7 @@ import (
 	"github.com/Anony68/PhoenixProxyAPI/internal/buildinfo"
 	"github.com/Anony68/PhoenixProxyAPI/internal/config"
 	"github.com/Anony68/PhoenixProxyAPI/internal/misc"
+	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
 	"github.com/Anony68/PhoenixProxyAPI/internal/runtime/executor/helps"
 	"github.com/Anony68/PhoenixProxyAPI/internal/util"
 	cliproxyauth "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/auth"
@@ -3100,4 +3101,129 @@ func stripClaudeToolPrefixFromStreamLine(line []byte, prefix string) []byte {
 		return append([]byte("data: "), updated...)
 	}
 	return updated
+}
+
+// claudeToolChangeBlockTypes are the content blocks Claude Code sends with the
+// mid-conversation-tool-changes beta. Only the Anthropic API understands them; the tools
+// themselves are still sent in "tools".
+var claudeToolChangeBlockTypes = map[string]bool{"tool_addition": true, "tool_removal": true}
+
+// normalizeClaudeUpstreamCompatDoc adapts a Claude Code request to what the target upstream
+// accepts, before payload rules run:
+//   - a non-Anthropic backend (Kimi, Claude-compatible gateways) gets no tool_addition or
+//     tool_removal blocks, which such backends reject with a bare 400;
+//   - when routing (a combo or alias) sent the request to an older Claude model (catalog thinking
+//     without levels, or no thinking) that the client did not ask for, the client built the
+//     request for a newer model: mid-conversation system messages are folded into the system
+//     prompt, adaptive thinking becomes a token budget (or is removed), and thinking.display and
+//     output_config.effort are dropped, all of which Anthropic rejects on those models.
+//
+// A client that asked for the older model itself keeps the existing mid-system policy (local
+// rejection, native forwarding, payload-rule repair).
+func normalizeClaudeUpstreamCompatDoc(doc *ojson.Doc, upstreamModel, clientModel, baseURL string) {
+	if doc == nil {
+		return
+	}
+	info := registry.LookupStaticModelInfoByChannel(upstreamModel, "claude")
+	upstreamLegacy := isLegacyClaudeModelInfo(info)
+	clientModel = strings.TrimSpace(clientModel)
+	clientLegacy := isLegacyClaudeModelInfo(registry.LookupStaticModelInfoByChannel(clientModel, "claude"))
+	rerouted := upstreamLegacy && clientModel != "" && !clientLegacy
+	if rerouted {
+		rebuildMidSystemMessagesToTopLevelDoc(doc)
+		normalizeLegacyClaudeThinkingDoc(doc, info)
+		_ = doc.Delete("output_config.effort")
+		if oc := doc.Get("output_config"); oc.IsObject() && len(oc.Map()) == 0 {
+			_ = doc.Delete("output_config")
+		}
+	}
+	if rerouted || !isAnthropicAPIBaseURL(baseURL) {
+		stripClaudeToolChangeBlocksDoc(doc)
+	}
+}
+
+func isLegacyClaudeModelInfo(info *registry.ModelInfo) bool {
+	return info != nil && (info.Thinking == nil || len(info.Thinking.Levels) == 0)
+}
+
+// claudeClientModel is the model the client asked for. The handlers record it as
+// requested_model before a combo rewrites the body; the body's model is the fallback.
+func claudeClientModel(req cliproxyexecutor.Request, opts cliproxyexecutor.Options) string {
+	fallback := ""
+	if len(opts.OriginalRequest) > 0 {
+		fallback = ojson.GetBytes(opts.OriginalRequest, "model").String()
+	}
+	if fallback == "" {
+		fallback = ojson.GetBytes(req.Payload, "model").String()
+	}
+	return helps.PayloadRequestedModel(opts, fallback)
+}
+
+// isAnthropicAPIBaseURL treats an empty base URL as the default Anthropic API.
+func isAnthropicAPIBaseURL(baseURL string) bool {
+	return strings.TrimSpace(baseURL) == "" || isAnthropicUpstreamBase(baseURL)
+}
+
+// normalizeLegacyClaudeThinkingDoc turns adaptive thinking into a budget the model accepts.
+// The budget is half of max_tokens, clamped to the model's range and kept below max_tokens.
+func normalizeLegacyClaudeThinkingDoc(doc *ojson.Doc, info *registry.ModelInfo) {
+	thinkingNode := doc.Get("thinking")
+	if !thinkingNode.Exists() {
+		return
+	}
+	_ = doc.Delete("thinking.display")
+	if !strings.EqualFold(thinkingNode.Get("type").String(), "adaptive") {
+		return
+	}
+	maxTokens := doc.Get("max_tokens").Int()
+	minBudget, maxBudget := int64(1024), int64(0)
+	if info.Thinking != nil {
+		if info.Thinking.Min > 0 {
+			minBudget = int64(info.Thinking.Min)
+		}
+		maxBudget = int64(info.Thinking.Max)
+	}
+	if info.Thinking == nil || maxTokens <= minBudget {
+		_ = doc.Delete("thinking")
+		return
+	}
+	budget := maxTokens / 2
+	if budget < minBudget {
+		budget = minBudget
+	}
+	if maxBudget > 0 && budget > maxBudget {
+		budget = maxBudget
+	}
+	if budget >= maxTokens {
+		budget = maxTokens - 1
+	}
+	_ = doc.SetRaw("thinking", `{"type":"enabled","budget_tokens":0}`)
+	_ = doc.Set("thinking.budget_tokens", budget)
+}
+
+// stripClaudeToolChangeBlocksDoc removes tool_addition and tool_removal blocks and drops a
+// message left with no content.
+func stripClaudeToolChangeBlocksDoc(doc *ojson.Doc) {
+	messages := doc.Get("messages")
+	if !messages.IsArray() {
+		return
+	}
+	items := messages.Array()
+	for i := len(items) - 1; i >= 0; i-- {
+		content := items[i].Get("content")
+		if !content.IsArray() {
+			continue
+		}
+		blocks := content.Array()
+		kept := len(blocks)
+		for j := len(blocks) - 1; j >= 0; j-- {
+			if claudeToolChangeBlockTypes[blocks[j].Get("type").String()] {
+				_ = doc.Delete(fmt.Sprintf("messages.%d.content.%d", i, j))
+				kept--
+			}
+		}
+		if kept == 0 && len(blocks) > 0 {
+			_ = doc.Delete(fmt.Sprintf("messages.%d", i))
+		}
+	}
 }

@@ -379,3 +379,40 @@ func TestGeminiWebResponseSchemaStillStrict(t *testing.T) {
 		t.Fatalf("err=%v", err)
 	}
 }
+
+const geminiAdsAnswer = "Sure. First, I'll need your permission to turn on the Google Ads app."
+
+// Gemini answering with its own app extension is retried with the Gemini correction.
+func TestGeminiWebAppExtensionAnswerIsRetried(t *testing.T) {
+	fake, e := newGeminiWebFake(t, []string{geminiAdsAnswer}, []string{`<tool_call>{"name":"ls","arguments":{"path":"."}}</tool_call>`})
+	resp, err := e.Execute(context.Background(), geminiWebTestAuth(t), cliproxyexecutor.Request{Model: "gemini-web/gemini-3-pro", Payload: []byte(geminiWebToolPayload)}, cliproxyexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ojson.GetBytes(resp.Payload, "choices.0.message.tool_calls.0.function.name").String() != "ls" {
+		t.Fatalf("payload=%s", resp.Payload)
+	}
+	if len(fake.prompts) != 2 || !strings.Contains(fake.prompts[0], "Gemini apps and extensions") || !strings.Contains(fake.prompts[1], "Gemini apps (Google Ads") {
+		t.Fatalf("prompts=%q", fake.prompts)
+	}
+}
+
+// When every attempt is an app-extension answer, the client gets an error, not that text.
+func TestGeminiWebAppExtensionAnswerErrorsAfterRetries(t *testing.T) {
+	_, e := newGeminiWebFake(t, []string{geminiAdsAnswer}, []string{geminiAdsAnswer}, []string{geminiAdsAnswer})
+	_, err := e.Execute(context.Background(), geminiWebTestAuth(t), cliproxyexecutor.Request{Model: "gemini-web/gemini-3-pro", Payload: []byte(geminiWebToolPayload)}, cliproxyexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI})
+	if chatGPTWebErrorStatus(err) != http.StatusBadGateway || !strings.Contains(err.Error(), "app extension") {
+		t.Fatalf("err=%v", err)
+	}
+}
+
+// Without tools the prompt is the user's text only; the no-apps rule is for tool requests.
+func TestGeminiWebPlainPromptHasNoAppsRule(t *testing.T) {
+	fake, e := newGeminiWebFake(t, []string{"hi"})
+	if _, err := e.Execute(context.Background(), geminiWebTestAuth(t), cliproxyexecutor.Request{Model: "gemini-web/gemini-3-pro", Payload: []byte(`{"messages":[{"role":"user","content":"hello"}]}`)}, cliproxyexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI}); err != nil {
+		t.Fatal(err)
+	}
+	if len(fake.prompts) != 1 || fake.prompts[0] != "hello" {
+		t.Fatalf("prompts=%q", fake.prompts)
+	}
+}

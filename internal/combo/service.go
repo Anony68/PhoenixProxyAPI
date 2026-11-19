@@ -176,6 +176,14 @@ func (s *Service) Resolve(ctx context.Context, model string) (Resolved, bool, er
 	return s.resolver.Resolve(ctx, model)
 }
 
+// Peek resolves a combo name without advancing its rotation state.
+func (s *Service) Peek(ctx context.Context, model string) (Resolved, bool, error) {
+	if s == nil || s.resolver == nil {
+		return Resolved{}, false, nil
+	}
+	return s.resolver.Peek(ctx, model)
+}
+
 func (s *Service) DryRun(ctx context.Context, id string) (Resolved, error) {
 	if s == nil || s.resolver == nil {
 		return Resolved{}, ErrNotFound

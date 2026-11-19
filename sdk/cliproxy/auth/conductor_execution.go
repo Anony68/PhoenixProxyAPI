@@ -17,6 +17,7 @@ import (
 
 	"github.com/Anony68/PhoenixProxyAPI/internal/logging"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
+	"github.com/Anony68/PhoenixProxyAPI/internal/thinking"
 	"github.com/Anony68/PhoenixProxyAPI/internal/util"
 	cliproxyexecutor "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/executor"
 	cliproxysession "github.com/Anony68/PhoenixProxyAPI/sdk/cliproxy/session"
@@ -195,6 +196,7 @@ func (m *Manager) Execute(ctx context.Context, providers []string, req cliproxye
 	var lastErr error
 	var preferredUpstreamErr error
 	retryModel := authSelectionModelFromOptions(opts, req.Model)
+	comboTried := map[string]struct{}{}
 	for attempt := 0; ; attempt++ {
 		roundAttempted := make(map[string]struct{})
 		roundOpts := withAttemptedAuthTracker(opts, roundAttempted)
@@ -209,6 +211,16 @@ func (m *Manager) Execute(ctx context.Context, providers []string, req cliproxye
 			preferredUpstreamErr = errExec
 		}
 		lastErr = errExec
+		if isComboFailoverError(errExec) {
+			if nextOpts, okFailover := m.withComboFailover(ctx, &req, opts, comboTried); okFailover {
+				opts = nextOpts
+				normalized = m.normalizeProviders(util.GetProviderName(thinking.ParseSuffix(req.Model).ModelName))
+				preferredUpstreamErr = nil
+				attempt = -1
+				continue
+			}
+			comboFailoverNameClear(&opts)
+		}
 		wait, shouldRetry := m.shouldRetryAfterErrorWithAttempted(ctx, opts, errExec, attempt, normalized, retryModel, maxWait, -1, defaultRequestRetry, roundAttempted)
 		if !shouldRetry {
 			break
@@ -258,6 +270,7 @@ func (m *Manager) ExecuteCount(ctx context.Context, providers []string, req clip
 	var lastErr error
 	var preferredUpstreamErr error
 	retryModel := authSelectionModelFromOptions(opts, req.Model)
+	comboTried := map[string]struct{}{}
 	for attempt := 0; ; attempt++ {
 		roundAttempted := make(map[string]struct{})
 		roundOpts := withAttemptedAuthTracker(opts, roundAttempted)
@@ -272,6 +285,16 @@ func (m *Manager) ExecuteCount(ctx context.Context, providers []string, req clip
 			preferredUpstreamErr = errExec
 		}
 		lastErr = errExec
+		if isComboFailoverError(errExec) {
+			if nextOpts, okFailover := m.withComboFailover(ctx, &req, opts, comboTried); okFailover {
+				opts = nextOpts
+				normalized = m.normalizeProviders(util.GetProviderName(thinking.ParseSuffix(req.Model).ModelName))
+				preferredUpstreamErr = nil
+				attempt = -1
+				continue
+			}
+			comboFailoverNameClear(&opts)
+		}
 		wait, shouldRetry := m.shouldRetryAfterErrorWithAttempted(ctx, opts, errExec, attempt, normalized, retryModel, maxWait, -1, defaultRequestRetry, roundAttempted)
 		if !shouldRetry {
 			break
@@ -321,6 +344,7 @@ func (m *Manager) ExecuteStream(ctx context.Context, providers []string, req cli
 	attempt := 0
 	retryRoundPending := false
 	retryRoundWaited := false
+	comboTried := map[string]struct{}{}
 	for {
 		roundAttempted := make(map[string]struct{})
 		roundOpts := withAttemptedAuthTracker(opts, roundAttempted)
@@ -349,6 +373,18 @@ func (m *Manager) ExecuteStream(ctx context.Context, providers []string, req cli
 			return nil, unwrapExecutionBoundaryError(errStream)
 		}
 		lastErr = errStream
+		if isComboFailoverError(errStream) {
+			if nextOpts, okFailover := m.withComboFailover(ctx, &req, opts, comboTried); okFailover {
+				opts = nextOpts
+				normalized = m.normalizeProviders(util.GetProviderName(thinking.ParseSuffix(req.Model).ModelName))
+				preferredUpstreamErr = nil
+				attempt = 0
+				retryRoundPending = false
+				retryRoundWaited = false
+				continue
+			}
+			comboFailoverNameClear(&opts)
+		}
 		wait, shouldRetry := m.shouldRetryAfterErrorWithAttempted(ctx, opts, errStream, attempt, normalized, retryModel, maxWait, homeRetryLimit, defaultRequestRetry, roundAttempted)
 		if !shouldRetry {
 			break

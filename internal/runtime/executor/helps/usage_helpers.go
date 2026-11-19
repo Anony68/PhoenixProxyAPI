@@ -157,6 +157,15 @@ func NewUsageReporter(ctx context.Context, provider, model string, auth *cliprox
 }
 
 // SetStream records whether the request was executed in streaming mode.
+// SetProvider overrides the provider label, for an executor that serves another provider's
+// requests through an embedded executor (Kimi through the Claude executor).
+func (r *UsageReporter) SetProvider(provider string) {
+	if r == nil || strings.TrimSpace(provider) == "" {
+		return
+	}
+	r.provider = strings.TrimSpace(provider)
+}
+
 func (r *UsageReporter) SetStream(stream bool) {
 	if r == nil {
 		return
