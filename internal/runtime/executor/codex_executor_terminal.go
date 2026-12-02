@@ -161,7 +161,8 @@ func codexTerminalStreamErrWithCooling(eventData []byte, modelLevelCooling bool)
 	if !ok || !codexTerminalStreamErrShouldHandle(body) {
 		return statusErr{}, nil, false
 	}
-	return newCodexStatusErrWithCooling(http.StatusBadRequest, body, modelLevelCooling), body, true
+	headers := parseCodexWebsocketErrorHeaders(eventData)
+	return newCodexStatusErrWithHeadersAndCooling(http.StatusBadRequest, headers, body, modelLevelCooling), body, true
 }
 
 func codexTerminalFailureErr(eventData []byte) (statusErr, []byte, bool) {
@@ -176,7 +177,8 @@ func codexTerminalFailureErrWithCooling(eventData []byte, modelLevelCooling bool
 	if !ok {
 		return statusErr{}, nil, false
 	}
-	return newCodexStatusErrWithCooling(codexTerminalFailureStatus(body), body, modelLevelCooling), body, true
+	headers := parseCodexWebsocketErrorHeaders(eventData)
+	return newCodexStatusErrWithHeadersAndCooling(codexTerminalFailureStatus(body), headers, body, modelLevelCooling), body, true
 }
 
 func codexTerminalFailureStatus(body []byte) int {
@@ -207,29 +209,31 @@ func codexTerminalFailureStatus(body []byte) int {
 }
 
 func codexTerminalFailureBody(eventData []byte) ([]byte, bool) {
-	eventType := ojson.GetBytesNoCopy(eventData, "type").String()
-	var body []byte
+	eventType := helps.CodexResponseEventType(eventData)
+	paths := []string{"error", "body.error", "response.error"}
 	switch eventType {
 	case "error":
-		body = codexTerminalErrorBody(eventData, "error")
-		if len(body) == 0 {
-			body = codexTerminalTopLevelErrorBody(eventData)
-		}
 	case "response.failed":
-		body = codexTerminalErrorBody(eventData, "response.error")
-		if len(body) == 0 {
-			body = codexTerminalErrorBody(eventData, "error")
-		}
+		paths = []string{"response.error", "error", "body.error"}
 	default:
 		return nil, false
 	}
-	if len(body) == 0 {
-		body = []byte(`{"error":{"message":"upstream stream failed without error details"}}`)
+	var doc *ojson.Doc
+	for _, path := range paths {
+		if doc = codexTerminalErrorBody(eventData, path); doc != nil {
+			break
+		}
+	}
+	if doc == nil && eventType == "error" {
+		doc = codexTerminalTopLevelErrorBody(eventData)
+	}
+	if doc == nil {
+		doc = ojson.NewDocString(`{"error":{"message":"upstream stream failed without error details"}}`)
 	}
 	if seq := ojson.GetBytesNoCopy(eventData, "sequence_number"); seq.Exists() {
-		body, _ = ojson.SetBytes(body, "sequence_number", seq.Int())
+		_ = doc.Set("sequence_number", seq.Int())
 	}
-	return body, true
+	return doc.Bytes(), true
 }
 
 func codexTerminalStreamErrShouldHandle(body []byte) bool {
@@ -243,9 +247,9 @@ func codexTerminalStreamErrShouldHandle(body []byte) bool {
 	return ok && code == "thinking_signature_invalid"
 }
 
-func codexTerminalErrorBody(eventData []byte, path string) []byte {
+func codexTerminalErrorBody(eventData []byte, path string) *ojson.Doc {
 	errorResult := ojson.GetBytesNoCopy(eventData, path)
-	if !errorResult.Exists() {
+	if !errorResult.Exists() || errorResult.Type == ojson.Null {
 		return nil
 	}
 	doc := ojson.NewDoc([]byte(`{"error":{}}`))
@@ -276,10 +280,10 @@ func codexTerminalErrorBody(eventData []byte, path string) []byte {
 			_ = doc.Set("error.message", msg+` (Set tool_choice to {"type":"image_generation"}, use a compatible Responses model such as gpt-5.4-mini, or call /v1/images/generations directly.)`)
 		}
 	}
-	return doc.Bytes()
+	return doc
 }
 
-func codexTerminalTopLevelErrorBody(eventData []byte) []byte {
+func codexTerminalTopLevelErrorBody(eventData []byte) *ojson.Doc {
 	message := strings.TrimSpace(ojson.GetBytesNoCopy(eventData, "message").String())
 	code := strings.TrimSpace(ojson.GetBytesNoCopy(eventData, "code").String())
 	errorType := strings.TrimSpace(ojson.GetBytesNoCopy(eventData, "error_type").String())
@@ -308,7 +312,22 @@ func codexTerminalTopLevelErrorBody(eventData []byte) []byte {
 			_ = doc.Set("error.message", errorType)
 		}
 	}
-	return doc.Bytes()
+	return doc
+}
+
+func codexPolicyFallbackMessage(code string) string {
+	switch strings.ToLower(strings.TrimSpace(code)) {
+	case "bio_policy":
+		return "This content was flagged for possible biological risk."
+	case "cyber_policy", "cyber_policy_violation":
+		return "This request has been flagged for possible cybersecurity risk."
+	case "misalignment_policy_violation":
+		return "This request was blocked due to a misalignment policy violation."
+	case "invalid_prompt":
+		return "Invalid request."
+	default:
+		return code
+	}
 }
 
 func codexTerminalErrorIsContextLength(body []byte) bool {
@@ -344,11 +363,12 @@ func newCodexStatusErrWithHeadersAndCooling(statusCode int, headers http.Header,
 	body = classifyCodexStatusError(errCode, body)
 	err := statusErr{code: errCode, msg: string(body), credentialScoped: credentialScoped, transientRateLimit: transientCapacity && errCode == http.StatusTooManyRequests}
 	// A usage_limit_reached body reset describes quota recovery and wins over
-	// the generic Retry-After header. Every other 429 honours the upstream
-	// header so per-turn admission limits cool until their real deadline.
+	// the generic Retry-After header. Other 429s and recoverable transient
+	// upstream errors honour the upstream header so capacity rejections cool
+	// until their real deadline.
 	if retryAfter := parseCodexRetryAfter(errCode, body, time.Now()); retryAfter != nil {
 		err.retryAfter = retryAfter
-	} else if errCode == http.StatusTooManyRequests {
+	} else if shouldParseCodexRetryAfterHeader(errCode) {
 		if retryAfter := parseRetryAfterHeader(headers, time.Now()); retryAfter != nil {
 			err.retryAfter = retryAfter
 		}
@@ -721,7 +741,16 @@ func observeCodexTokenEvent(reporter *helps.UsageReporter, payload []byte) {
 // change would alter cooldown classification and retry-after parsing for everyone. Keeping 503
 // scoped to this path means disabling the feature restores the previous behaviour exactly.
 func newCodexBootstrapOverloadErr(body []byte) statusErr {
-	return newCodexStatusErr(http.StatusServiceUnavailable, body)
+	return newCodexStatusErrWithHeaders(http.StatusServiceUnavailable, parseCodexWebsocketErrorHeaders(body), body)
+}
+
+func newCodexBootstrapOverloadErrWithRetryAfter(body []byte, preferredRetryAfter *time.Duration) statusErr {
+	err := newCodexStatusErr(http.StatusServiceUnavailable, body)
+	if preferredRetryAfter != nil {
+		delay := *preferredRetryAfter
+		err.retryAfter = &delay
+	}
+	return err
 }
 
 // isCodexOverloadBootstrapFailure reports whether a terminal failure delivered inside an HTTP 200

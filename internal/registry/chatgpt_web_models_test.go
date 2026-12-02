@@ -49,3 +49,21 @@ func TestSetChatGPTWebModelsReplacesCatalog(t *testing.T) {
 		t.Fatalf("restored catalog missing namespace: %q", restored[0].ID)
 	}
 }
+
+func TestWebModelsCarryMeasuredContextLength(t *testing.T) {
+	for _, m := range append(GetChatGPTWebModels(), ChatGPTWebModelsFromUpstream([]string{"gpt-6"})...) {
+		if m.ContextLength != chatgptWebContextTokens {
+			t.Errorf("%s context = %d", m.ID, m.ContextLength)
+		}
+	}
+	for _, m := range GetChatGPTWebMediaModels() {
+		if m.ContextLength != 0 {
+			t.Errorf("media model %s has context %d", m.ID, m.ContextLength)
+		}
+	}
+	for _, m := range GetGeminiWebModels() {
+		if m.ContextLength != geminiWebContextTokens {
+			t.Errorf("%s context = %d", m.ID, m.ContextLength)
+		}
+	}
+}

@@ -383,6 +383,13 @@ type ClaudeCodeRouterConfig struct {
 	LongContextThreshold int `yaml:"long-context-threshold,omitempty" json:"long-context-threshold,omitempty"`
 	// WebSearch serves requests that carry a web_search server tool.
 	WebSearch string `yaml:"web-search,omitempty" json:"web-search,omitempty"`
+	// ModelAliases maps Claude Code model aliases (opus, sonnet, haiku, fable) to a model or combo
+	// id. The phoenix launcher pins them through ANTHROPIC_DEFAULT_<ALIAS>_MODEL, so the /agents
+	// picker and subagent model parameters select proxy models. Independent of Enabled.
+	ModelAliases map[string]string `yaml:"model-aliases,omitempty" json:"model-aliases,omitempty"`
+	// HeadroomLog is the JSONL request log of the Headroom proxy that `phoenix code --headroom`
+	// goes through (headroom proxy --log-file). The management Analytics page aggregates it.
+	HeadroomLog string `yaml:"headroom-log,omitempty" json:"headroom-log,omitempty"`
 }
 
 // StreamingConfig holds server streaming behavior configuration.

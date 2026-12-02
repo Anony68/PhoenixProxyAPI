@@ -47,6 +47,9 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Combo, []string, 
 	default:
 		return Combo{}, nil, fmt.Errorf("%w: unknown strategy %q", ErrInvalidInput, in.Strategy)
 	}
+	if err := validateCredentialStrategy(in.Options.CredentialStrategy); err != nil {
+		return Combo{}, nil, err
+	}
 	enabled := true
 	if in.Enabled != nil {
 		enabled = *in.Enabled
@@ -139,6 +142,13 @@ func (s *Service) Update(ctx context.Context, id string, in UpdateInput) (Combo,
 		return Combo{}, nil, err
 	}
 	var warnings []string
+	newID := c.ID
+	if in.ID != nil {
+		newID = strings.TrimSpace(*in.ID)
+		if !validComboID.MatchString(newID) {
+			return Combo{}, nil, fmt.Errorf("%w: id %q must be lowercase letters, digits, '.', '_' or '-'", ErrInvalidInput, newID)
+		}
+	}
 	if in.Name != nil {
 		name := strings.TrimSpace(*in.Name)
 		if name == "" {
@@ -165,7 +175,24 @@ func (s *Service) Update(ctx context.Context, id string, in UpdateInput) (Combo,
 		c.Members = append([]Member(nil), (*in.Members)...)
 	}
 	if in.Options != nil {
+		if err := validateCredentialStrategy(in.Options.CredentialStrategy); err != nil {
+			return Combo{}, nil, err
+		}
 		c.Options = *in.Options
+	}
+	// Rename only after every other field validated, so a rejected update changes nothing.
+	if newID != c.ID {
+		if err := s.store.Rename(ctx, c.ID, newID); err != nil {
+			return Combo{}, nil, err
+		}
+		if s.resolver != nil {
+			s.resolver.renameState(c.ID, newID)
+			if s.resolver.ModelExists(newID) {
+				warnings = append(warnings, WarningNameShadowsModel)
+			}
+		}
+		s.invalidate()
+		c.ID = newID
 	}
 	c.UpdatedAt = time.Now().UTC()
 	if err := s.store.Update(ctx, c); err != nil {
@@ -210,4 +237,12 @@ func (s *Service) invalidate() {
 	s.dirty = true
 	s.cache = nil
 	s.mu.Unlock()
+}
+
+func validateCredentialStrategy(s string) error {
+	switch s {
+	case "", CredentialStrategyRoundRobin, CredentialStrategyFillFirst, CredentialStrategyMostQuota, CredentialStrategyWeighted:
+		return nil
+	}
+	return fmt.Errorf("%w: unknown credential_strategy %q", ErrInvalidInput, s)
 }

@@ -9,11 +9,15 @@ import (
 	"maps"
 	"net/http"
 	"path/filepath"
+	"reflect"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
+	"unsafe"
 
 	"github.com/Anony68/PhoenixProxyAPI/internal/logging"
 	"github.com/Anony68/PhoenixProxyAPI/internal/registry"
@@ -44,8 +48,16 @@ func claudeOAuthRequestCancellation(ctx context.Context, auth *Auth, err error) 
 	return nil
 }
 
+// upstreamAttemptSeq allocates a process-unique identifier for every
+// upstream execution attempt marker so error wrappers rebuilt during
+// annotation can still be traced back to the same physical attempt.
+var upstreamAttemptSeq atomic.Uint64
+
 type upstreamExecutionAttemptError struct {
 	cause error
+	// attemptID identifies the physical upstream attempt this error was
+	// raised for; it is preserved when bookkeeping wrappers are rebuilt.
+	attemptID uint64
 }
 
 func (e *upstreamExecutionAttemptError) Error() string {
@@ -66,10 +78,19 @@ func markUpstreamExecutionAttempt(err error) error {
 	if err == nil {
 		return nil
 	}
+	return markUpstreamExecutionAttemptWithID(err, upstreamAttemptSeq.Add(1))
+}
+
+// markUpstreamExecutionAttemptWithID tags err with the caller's attempt
+// identity; an error that already carries a marker is returned unchanged.
+func markUpstreamExecutionAttemptWithID(err error, id uint64) error {
+	if err == nil {
+		return nil
+	}
 	if hasUpstreamExecutionAttempt(err) {
 		return err
 	}
-	return &upstreamExecutionAttemptError{cause: err}
+	return &upstreamExecutionAttemptError{cause: err, attemptID: id}
 }
 
 func markUpstreamExecutionAttemptFromContext(ctx context.Context, err error) error {
@@ -95,6 +116,35 @@ func unwrapUpstreamExecutionAttempt(err error) error {
 func unwrapExecutionBoundaryError(err error) error {
 	err = unwrapRequestStopError(err)
 	return unwrapUpstreamExecutionAttempt(err)
+}
+
+// unwrapStoppedStreamError unwraps a stopped stream error and turns a bootstrap
+// wrapper into a streamHeaderError so the headers survive as a direct error.
+func unwrapStoppedStreamError(err error) error {
+	// Strip only the outer boundary markers first: errors.As-based unwrapping would
+	// skip past a header wrapper to a stop marker nested inside it.
+	outer := err
+	for {
+		switch wrapped := outer.(type) {
+		case requestStopError:
+			outer = wrapped.error
+			continue
+		case *upstreamExecutionAttemptError:
+			if wrapped != nil && wrapped.cause != nil {
+				outer = wrapped.cause
+				continue
+			}
+		case *streamBootstrapError:
+			if wrapped != nil {
+				return newStreamHeaderError(unwrapExecutionBoundaryError(wrapped.cause), wrapped.headers)
+			}
+		case *streamHeaderError:
+			if wrapped != nil {
+				return newStreamHeaderError(unwrapExecutionBoundaryError(wrapped.cause), wrapped.headers)
+			}
+		}
+		return unwrapExecutionBoundaryError(outer)
+	}
 }
 
 func preferredExecutionAttemptError(fallback, upstream error) error {
@@ -197,14 +247,18 @@ func (m *Manager) Execute(ctx context.Context, providers []string, req cliproxye
 	var preferredUpstreamErr error
 	retryModel := authSelectionModelFromOptions(opts, req.Model)
 	comboTried := map[string]struct{}{}
+	var stalledResp *cliproxyexecutor.Response
 	for attempt := 0; ; attempt++ {
 		roundAttempted := make(map[string]struct{})
 		roundOpts := withAttemptedAuthTracker(opts, roundAttempted)
 		resp, errExec := m.executeMixedOnce(ctx, normalized, req, roundOpts, maxRetryCredentials, attempt, defaultRequestRetry)
 		if errExec == nil {
-			return resp, nil
+			if !responseStalled(opts, resp) {
+				return resp, nil
+			}
+			stalledResp, errExec = &resp, newAgenticStallError()
 		}
-		if isRequestTerminatedError(errExec) || isRequestStopError(errExec) {
+		if isTerminalRequestStopError(errExec) {
 			return cliproxyexecutor.Response{}, unwrapExecutionBoundaryError(errExec)
 		}
 		if hasUpstreamExecutionAttempt(errExec) {
@@ -220,6 +274,10 @@ func (m *Manager) Execute(ctx context.Context, providers []string, req cliproxye
 				continue
 			}
 			comboFailoverNameClear(&opts)
+			if stalledResp != nil {
+				// Every member stalled: the last reply is still a valid answer.
+				return *stalledResp, nil
+			}
 		}
 		wait, shouldRetry := m.shouldRetryAfterErrorWithAttempted(ctx, opts, errExec, attempt, normalized, retryModel, maxWait, -1, defaultRequestRetry, roundAttempted)
 		if !shouldRetry {
@@ -278,7 +336,7 @@ func (m *Manager) ExecuteCount(ctx context.Context, providers []string, req clip
 		if errExec == nil {
 			return resp, nil
 		}
-		if isRequestTerminatedError(errExec) || isRequestStopError(errExec) {
+		if isTerminalRequestStopError(errExec) {
 			return cliproxyexecutor.Response{}, unwrapExecutionBoundaryError(errExec)
 		}
 		if hasUpstreamExecutionAttempt(errExec) {
@@ -345,15 +403,30 @@ func (m *Manager) ExecuteStream(ctx context.Context, providers []string, req cli
 	retryRoundPending := false
 	retryRoundWaited := false
 	comboTried := map[string]struct{}{}
+	var stalledStream *cliproxyexecutor.StreamResult
 	for {
 		roundAttempted := make(map[string]struct{})
 		roundOpts := withAttemptedAuthTracker(opts, roundAttempted)
 		result, errStream := m.executeStreamMixedOnce(ctx, normalized, req, roundOpts, maxRetryCredentials, &homeRetryLimit, attempt, defaultRequestRetry)
 		if errStream == nil {
-			return result, nil
+			held, stalled := holdStreamForStall(ctx, opts, result)
+			if !stalled {
+				return held, nil
+			}
+			stalledStream, errStream = held, newAgenticStallError()
+		}
+		if isTerminalRequestStopError(errStream) {
+			// Keep stopped/terminated bootstrap failures as direct errors carrying
+			// upstream headers via streamHeaderError rather than streamErrorResult so
+			// outer bootstrap retries cannot replay an explicitly stopped request.
+			return nil, unwrapStoppedStreamError(errStream)
 		}
 		if hasUpstreamExecutionAttempt(errStream) {
-			preferredUpstreamErr = errStream
+			if isDirectStreamTerminalError(errStream) {
+				preferredUpstreamErr = errStream
+			} else {
+				syncPreferredUpstreamError(&preferredUpstreamErr, errStream)
+			}
 		}
 		if m.HomeEnabled() && retryRoundPending {
 			if wait, okWait := pendingHomeRetryRoundDelay(errStream, maxWait, &homeRetryLimit, pinnedAuthIDFromMetadata(opts.Metadata) == ""); okWait && m.homeRetryAllowed(attempt-1, homeRetryLimit) {
@@ -369,9 +442,6 @@ func (m *Manager) ExecuteStream(ctx context.Context, providers []string, req cli
 		}
 		retryRoundPending = false
 		retryRoundWaited = false
-		if isRequestTerminatedError(errStream) || isRequestStopError(errStream) {
-			return nil, unwrapExecutionBoundaryError(errStream)
-		}
 		lastErr = errStream
 		if isComboFailoverError(errStream) {
 			if nextOpts, okFailover := m.withComboFailover(ctx, &req, opts, comboTried); okFailover {
@@ -384,6 +454,10 @@ func (m *Manager) ExecuteStream(ctx context.Context, providers []string, req cli
 				continue
 			}
 			comboFailoverNameClear(&opts)
+			if stalledStream != nil {
+				// Every member stalled: replay the last reply.
+				return stalledStream, nil
+			}
 		}
 		wait, shouldRetry := m.shouldRetryAfterErrorWithAttempted(ctx, opts, errStream, attempt, normalized, retryModel, maxWait, homeRetryLimit, defaultRequestRetry, roundAttempted)
 		if !shouldRetry {
@@ -402,7 +476,7 @@ func (m *Manager) ExecuteStream(ctx context.Context, providers []string, req cli
 				return nil, errCtx
 			}
 		}
-		if preferredUpstreamErr != nil && (!m.HomeEnabled() || isHomeRetryRoundExhausted(lastErr)) {
+		if preferredUpstreamErr != nil && !isDirectStreamTerminalError(lastErr) && (!m.HomeEnabled() || isHomeRetryRoundExhausted(lastErr)) {
 			lastErr = preferredExecutionAttemptError(lastErr, preferredUpstreamErr)
 		}
 		lastErr = unwrapExecutionBoundaryError(lastErr)
@@ -597,14 +671,107 @@ func syncPreferredUpstreamError(upstreamErr *error, errExec error) {
 	// was built from this same attempt, annotate that wrapper in place
 	// instead of replacing it (error values are compared by identity only
 	// through reflect here because dynamic types may be uncomparable).
+	// Only a hint raised for the very same upstream attempt may annotate that
+	// wrapper; a different credential attempt must not mutate it.
 	var bootstrap *streamBootstrapError
 	if errors.As(*upstreamErr, &bootstrap) && bootstrap != nil {
-		if hint := trustedRetryAfterHint(errExec); hint != nil && *hint > 0 {
-			bootstrap.cause = withTrustedRetryAfter(bootstrap.cause, hint)
+		if upstreamErrorMatchesBootstrap(errExec, bootstrap) {
+			if hint := trustedRetryAfterHint(errExec); hint != nil && *hint > 0 {
+				bootstrap.cause = withTrustedRetryAfter(bootstrap.cause, hint)
+			}
+			return
+		}
+		// A synthetic empty_stream wrapper must not mask a later real upstream
+		// failure, and a headerless bootstrap wrapper can advance to a later
+		// real bootstrap failure while still staying preferred over headerless
+		// stream-start errors or empty_stream.
+		if isEmptyStreamError(bootstrap.cause) && !isEmptyStreamError(errExec) {
+			*upstreamErr = errExec
+			return
+		}
+		var execBootstrap *streamBootstrapError
+		if len(bootstrap.headers) == 0 && errors.As(errExec, &execBootstrap) && execBootstrap != nil && !isEmptyStreamError(execBootstrap.cause) {
+			*upstreamErr = errExec
 		}
 		return
 	}
 	*upstreamErr = errExec
+}
+
+func isEmptyStreamError(err error) bool {
+	var authErr *Error
+	return errors.As(err, &authErr) && authErr != nil && authErr.Code == "empty_stream"
+}
+
+// isDirectStreamTerminalError reports stream failures returned as direct errors
+// (header-carrying or terminal) that must not be replaced by an earlier
+// preferred upstream bootstrap failure.
+func isDirectStreamTerminalError(err error) bool {
+	if err == nil {
+		return false
+	}
+	var bootstrap *streamBootstrapError
+	if errors.As(err, &bootstrap) && bootstrap != nil {
+		return false
+	}
+	var headerErr *streamHeaderError
+	if errors.As(err, &headerErr) && headerErr != nil {
+		return true
+	}
+	return isRequestInvalidError(err) || isRequestTerminatedError(err) || isRequestStopError(err)
+}
+
+// upstreamErrorMatchesBootstrap reports whether err belongs to the same
+// upstream attempt that produced bootstrap. Attempt markers carry a
+// process-unique id that survives annotation rebuilds. Only when neither
+// side carries an attempt id does the check fall back to cause identity.
+func upstreamErrorMatchesBootstrap(err error, bootstrap *streamBootstrapError) bool {
+	if err == nil || bootstrap == nil {
+		return false
+	}
+	execAttemptID := uint64(0)
+	var execBootstrap *streamBootstrapError
+	if errors.As(err, &execBootstrap) && execBootstrap != nil {
+		execAttemptID = execBootstrap.attemptID
+	}
+	if execAttemptID == 0 {
+		var marked *upstreamExecutionAttemptError
+		if errors.As(err, &marked) && marked != nil {
+			execAttemptID = marked.attemptID
+		}
+	}
+	if execAttemptID != 0 && bootstrap.attemptID != 0 {
+		return execAttemptID == bootstrap.attemptID
+	}
+	return sameInterfaceHeader(unwrapBootstrapSyncError(err), bootstrap.cause)
+}
+
+// unwrapBootstrapSyncError peels the wrappers syncPreferredUpstreamError
+// deals with so the underlying failure can be compared by identity.
+func unwrapBootstrapSyncError(err error) error {
+	for err != nil {
+		switch wrapped := err.(type) {
+		case *upstreamExecutionAttemptError:
+			err = wrapped.cause
+		case *trustedRetryAfterError:
+			err = wrapped.cause
+		case *streamBootstrapError:
+			err = wrapped.cause
+		default:
+			return err
+		}
+	}
+	return nil
+}
+
+// sameInterfaceHeader compares two interface values by their (type, data)
+// words, which is safe for dynamic types that are not comparable with ==.
+func sameInterfaceHeader(a, b any) bool {
+	ha := *(*[2]uintptr)(unsafe.Pointer(&a))
+	hb := *(*[2]uintptr)(unsafe.Pointer(&b))
+	runtime.KeepAlive(a)
+	runtime.KeepAlive(b)
+	return ha == hb
 }
 
 func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req cliproxyexecutor.Request, opts cliproxyexecutor.Options, maxRetryCredentials int, retryRound int, defaultRequestRetry int) (cliproxyexecutor.Response, error) {
@@ -614,6 +781,8 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 	routeModel := authSelectionModelFromOptions(opts, req.Model)
 	executionModel, restoreExecutionModel := executionModelForAuthSelection(opts, req.Model)
 	opts = ensureRequestedModelMetadata(opts, routeModel)
+	clearSchedulerSelectionID(opts.Metadata)
+	baseMetadata := opts.Metadata
 	homeMode := m.HomeEnabled()
 	homeAuthCount := 1
 	tried := make(map[string]struct{})
@@ -623,6 +792,7 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 		}
 	}
 	attempted := make(map[string]struct{})
+	lastAttemptedAuthID := ""
 	var lastErr error
 	var upstreamErr error
 	for {
@@ -632,7 +802,14 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 			}
 			return cliproxyexecutor.Response{}, &Error{Code: "auth_not_found", Message: "no auth available"}
 		}
-		opts.Metadata = cloneRequestMetadata(opts.Metadata)
+		opts.Metadata = cloneRequestMetadata(baseMetadata)
+		if !homeMode && lastAttemptedAuthID != "" {
+			// Preserve the mid-round selected_auth_id signal for scheduler plugins (#7434)
+			// as a one-shot signal after an executed failure without carrying over
+			// affinity/LCP, selection_id, or index keys from prior attempts.
+			opts.Metadata[cliproxyexecutor.SelectedAuthMetadataKey] = lastAttemptedAuthID
+			lastAttemptedAuthID = ""
+		}
 		pickOpts := opts
 		if homeMode {
 			pickOpts = withHomeRetryRound(pickOpts, retryRound)
@@ -650,6 +827,9 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 		entry := logEntryWithRequestID(ctx)
 		debugLogAuthSelection(entry, auth, provider, routeModel)
 		publishSelectedAuthMetadata(opts.Metadata, auth)
+		if homeMode {
+			syncPublishedSelectedAuthMetadata(pickOpts.Metadata, opts.Metadata)
+		}
 
 		tried[auth.ID] = struct{}{}
 		execCtx := ctx
@@ -666,9 +846,15 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 			continue
 		}
 		attempted[auth.ID] = struct{}{}
-		var errPrepare error
-		auth, errPrepare = m.prepareRequestAuth(execCtx, executor, auth)
+		if authID := strings.TrimSpace(auth.ID); authID != "" {
+			lastAttemptedAuthID = authID
+		}
+		preparedAuth, errPrepare := m.prepareRequestAuth(execCtx, executor, auth)
 		if errPrepare != nil {
+			errPrepare = markUpstreamExecutionAttemptFromContext(execCtx, errPrepare)
+			if errCtx := execCtx.Err(); errCtx != nil {
+				return cliproxyexecutor.Response{}, errCtx
+			}
 			if errCancel := claudeOAuthRequestCancellation(execCtx, auth, errPrepare); errCancel != nil {
 				return cliproxyexecutor.Response{}, errCancel
 			}
@@ -677,9 +863,31 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 				stateModel = canonicalModelKey(routeModel)
 			}
 			result := Result{AuthID: auth.ID, Provider: provider, Model: stateModel, RouteModel: routeModel, Success: false, Error: resultErrorFromError(errPrepare), Options: pickOpts, AccessToken: authAccessTokenForRequest(execCtx, auth, pickOpts.Headers), CredentialVersion: auth.CredentialVersion, RegistrationEpoch: auth.RegistrationEpoch}
+			if ra := retryAfterFromError(errPrepare); ra != nil {
+				result.RetryAfter = ra
+			}
+			if isCredentialScopedError(errPrepare) {
+				result.CredentialScope = true
+			}
+			action, okAction := matchRequestScopedErrorAction(auth, errPrepare, m.runtimeConfigSnapshot())
+			applyRequestScopedActionToResult(action, okAction, &result)
 			m.MarkResult(execCtx, result)
+			errPrepare = annotateTrustedRetryAfterByHint(errPrepare)
+			syncPreferredUpstreamError(&upstreamErr, errPrepare)
+			if isRequestStopError(errPrepare) {
+				return cliproxyexecutor.Response{}, errPrepare
+			}
+			if isRequestScopedStop(action, okAction) {
+				return cliproxyexecutor.Response{}, wrapRequestStopError(errPrepare)
+			}
+			if !okAction && isRequestInvalidError(errPrepare) {
+				return cliproxyexecutor.Response{}, errPrepare
+			}
 			lastErr = errPrepare
 			continue
+		}
+		if preparedAuth != nil {
+			auth = preparedAuth
 		}
 		executor = executorForAuth(executor, auth)
 		var authErr error
@@ -722,18 +930,18 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 			execCtx = syncMetadataSessionToContext(execCtx, execOpts.Metadata)
 			executionSeq := m.nextExecutionSeq()
 			startExec := time.Now()
+			var preRefreshExecErr error
 			resp, errExec := executor.Execute(execCtx, auth, execReq, execOpts)
 			errExec = markUpstreamExecutionAttemptFromContext(execCtx, errExec)
 			durationExec := time.Since(startExec)
 			if errExec != nil {
-				if hasUpstreamExecutionAttempt(errExec) {
-					upstreamErr = errExec
-				}
 				if errCtx := execCtx.Err(); errCtx != nil {
+					m.recordCanceledUpstreamCooldown(execCtx, auth, provider, resultModel, routeModel, execOpts, errExec, false, executionSeq)
 					return cliproxyexecutor.Response{}, errCtx
 				}
 				refreshCtx := newUpstreamAttemptContext(execCtx)
 				if refreshed, okRefresh := m.tryRefreshAfterUnauthorized(refreshCtx, auth, errExec, didRefreshOnUnauthorized, execOpts.Headers); okRefresh {
+					preRefreshExecErr = errExec
 					auth = refreshed
 					didRefreshOnUnauthorized = true
 					execCtx = newUpstreamAttemptContext(execCtx)
@@ -744,11 +952,9 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 					errExec = markUpstreamExecutionAttemptFromContext(execCtx, errExec)
 					durationRetry := time.Since(startRetry)
 					if errExec != nil {
-						if hasUpstreamExecutionAttempt(errExec) {
-							upstreamErr = errExec
-						}
 						warnLogUpstreamFailure(execCtx, entry, provider, upstreamModel, auth, durationRetry, errExec)
 						if errCtx := execCtx.Err(); errCtx != nil {
+							m.recordCanceledUpstreamCooldown(execCtx, auth, provider, resultModel, routeModel, execOpts, errExec, false, executionSeq)
 							return cliproxyexecutor.Response{}, errCtx
 						}
 					}
@@ -775,7 +981,14 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 				} else {
 					m.MarkResult(execCtx, result)
 					errExec = annotateTrustedRetryAfterByHint(errExec)
+				}
+				if hasUpstreamExecutionAttempt(errExec) {
 					syncPreferredUpstreamError(&upstreamErr, errExec)
+				} else if preRefreshExecErr != nil {
+					syncPreferredUpstreamError(&upstreamErr, preRefreshExecErr)
+				}
+				if isRequestStopError(errExec) {
+					return cliproxyexecutor.Response{}, errExec
 				}
 				if okAction {
 					if isRequestScopedStop(action, okAction) {
@@ -832,6 +1045,8 @@ func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string,
 	routeModel := authSelectionModelFromOptions(opts, req.Model)
 	executionModel, restoreExecutionModel := executionModelForAuthSelection(opts, req.Model)
 	opts = ensureRequestedModelMetadata(opts, routeModel)
+	clearSchedulerSelectionID(opts.Metadata)
+	baseMetadata := opts.Metadata
 	homeMode := m.HomeEnabled()
 	homeAuthCount := 1
 	tried := make(map[string]struct{})
@@ -841,6 +1056,7 @@ func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string,
 		}
 	}
 	attempted := make(map[string]struct{})
+	lastAttemptedAuthID := ""
 	var lastErr error
 	var upstreamErr error
 	for {
@@ -850,7 +1066,14 @@ func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string,
 			}
 			return cliproxyexecutor.Response{}, &Error{Code: "auth_not_found", Message: "no auth available"}
 		}
-		opts.Metadata = cloneRequestMetadata(opts.Metadata)
+		opts.Metadata = cloneRequestMetadata(baseMetadata)
+		if !homeMode && lastAttemptedAuthID != "" {
+			// Preserve the mid-round selected_auth_id signal for scheduler plugins (#7434)
+			// as a one-shot signal after an executed failure without carrying over
+			// affinity/LCP, selection_id, or index keys from prior attempts.
+			opts.Metadata[cliproxyexecutor.SelectedAuthMetadataKey] = lastAttemptedAuthID
+			lastAttemptedAuthID = ""
+		}
 		pickOpts := opts
 		if homeMode {
 			pickOpts = withHomeRetryRound(pickOpts, retryRound)
@@ -868,6 +1091,9 @@ func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string,
 		entry := logEntryWithRequestID(ctx)
 		debugLogAuthSelection(entry, auth, provider, routeModel)
 		publishSelectedAuthMetadata(opts.Metadata, auth)
+		if homeMode {
+			syncPublishedSelectedAuthMetadata(pickOpts.Metadata, opts.Metadata)
+		}
 
 		tried[auth.ID] = struct{}{}
 		execCtx := ctx
@@ -884,9 +1110,15 @@ func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string,
 			continue
 		}
 		attempted[auth.ID] = struct{}{}
-		var errPrepare error
-		auth, errPrepare = m.prepareRequestAuth(execCtx, executor, auth)
+		if authID := strings.TrimSpace(auth.ID); authID != "" {
+			lastAttemptedAuthID = authID
+		}
+		preparedAuth, errPrepare := m.prepareRequestAuth(execCtx, executor, auth)
 		if errPrepare != nil {
+			errPrepare = markUpstreamExecutionAttemptFromContext(execCtx, errPrepare)
+			if errCtx := execCtx.Err(); errCtx != nil {
+				return cliproxyexecutor.Response{}, errCtx
+			}
 			if errCancel := claudeOAuthRequestCancellation(execCtx, auth, errPrepare); errCancel != nil {
 				return cliproxyexecutor.Response{}, errCancel
 			}
@@ -895,9 +1127,31 @@ func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string,
 				stateModel = canonicalModelKey(routeModel)
 			}
 			result := Result{AuthID: auth.ID, Provider: provider, Model: stateModel, RouteModel: routeModel, Success: false, Error: resultErrorFromError(errPrepare), Options: pickOpts, SkipQuotaObservation: true, AccessToken: authAccessTokenForRequest(execCtx, auth, pickOpts.Headers), CredentialVersion: auth.CredentialVersion, RegistrationEpoch: auth.RegistrationEpoch}
+			if ra := retryAfterFromError(errPrepare); ra != nil {
+				result.RetryAfter = ra
+			}
+			if isCredentialScopedError(errPrepare) {
+				result.CredentialScope = true
+			}
+			action, okAction := matchRequestScopedErrorAction(auth, errPrepare, m.runtimeConfigSnapshot())
+			applyRequestScopedActionToResult(action, okAction, &result)
 			m.MarkResult(execCtx, result)
+			errPrepare = annotateTrustedRetryAfterByHint(errPrepare)
+			syncPreferredUpstreamError(&upstreamErr, errPrepare)
+			if isRequestStopError(errPrepare) {
+				return cliproxyexecutor.Response{}, errPrepare
+			}
+			if isRequestScopedStop(action, okAction) {
+				return cliproxyexecutor.Response{}, wrapRequestStopError(errPrepare)
+			}
+			if !okAction && isRequestInvalidError(errPrepare) {
+				return cliproxyexecutor.Response{}, errPrepare
+			}
 			lastErr = errPrepare
 			continue
+		}
+		if preparedAuth != nil {
+			auth = preparedAuth
 		}
 		executor = executorForAuth(executor, auth)
 		var authErr error
@@ -940,18 +1194,18 @@ func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string,
 			execCtx = syncMetadataSessionToContext(execCtx, execOpts.Metadata)
 			executionSeq := m.nextExecutionSeq()
 			startExec := time.Now()
+			var preRefreshExecErr error
 			resp, errExec := executor.CountTokens(execCtx, auth, execReq, execOpts)
 			errExec = markUpstreamExecutionAttemptFromContext(execCtx, errExec)
 			durationExec := time.Since(startExec)
 			if errExec != nil {
-				if hasUpstreamExecutionAttempt(errExec) {
-					upstreamErr = errExec
-				}
 				if errCtx := execCtx.Err(); errCtx != nil {
+					m.recordCanceledUpstreamCooldown(execCtx, auth, provider, resultModel, routeModel, execOpts, errExec, false, executionSeq)
 					return cliproxyexecutor.Response{}, errCtx
 				}
 				refreshCtx := newUpstreamAttemptContext(execCtx)
 				if refreshed, okRefresh := m.tryRefreshAfterUnauthorized(refreshCtx, auth, errExec, didRefreshOnUnauthorized, execOpts.Headers); okRefresh {
+					preRefreshExecErr = errExec
 					auth = refreshed
 					didRefreshOnUnauthorized = true
 					execCtx = newUpstreamAttemptContext(execCtx)
@@ -962,11 +1216,9 @@ func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string,
 					errExec = markUpstreamExecutionAttemptFromContext(execCtx, errExec)
 					durationRetry := time.Since(startRetry)
 					if errExec != nil {
-						if hasUpstreamExecutionAttempt(errExec) {
-							upstreamErr = errExec
-						}
 						warnLogUpstreamFailure(execCtx, entry, provider, upstreamModel, auth, durationRetry, errExec)
 						if errCtx := execCtx.Err(); errCtx != nil {
+							m.recordCanceledUpstreamCooldown(execCtx, auth, provider, resultModel, routeModel, execOpts, errExec, false, executionSeq)
 							return cliproxyexecutor.Response{}, errCtx
 						}
 					}
@@ -998,7 +1250,14 @@ func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string,
 					}
 					m.MarkResult(execCtx, result)
 					errExec = annotateTrustedRetryAfterByHint(errExec)
+				}
+				if hasUpstreamExecutionAttempt(errExec) {
 					syncPreferredUpstreamError(&upstreamErr, errExec)
+				} else if preRefreshExecErr != nil {
+					syncPreferredUpstreamError(&upstreamErr, preRefreshExecErr)
+				}
+				if isRequestStopError(errExec) {
+					return cliproxyexecutor.Response{}, errExec
 				}
 				if okAction {
 					if isRequestScopedStop(action, okAction) {
@@ -1056,6 +1315,8 @@ func (m *Manager) executeStreamMixedOnce(ctx context.Context, providers []string
 	responseAlias := requestedModelAliasFromOptions(opts, routeModel)
 	executionModel, restoreExecutionModel := executionModelForAuthSelection(opts, req.Model)
 	opts = ensureRequestedModelMetadata(opts, routeModel)
+	clearSchedulerSelectionID(opts.Metadata)
+	baseMetadata := opts.Metadata
 	homeMode := m.HomeEnabled()
 	homeAuthCount := 1
 	tried := make(map[string]struct{})
@@ -1069,6 +1330,7 @@ func (m *Manager) executeStreamMixedOnce(ctx context.Context, providers []string
 	lastHomeAuthID := ""
 	homeSameAuthRetryPending := false
 	attempted := make(map[string]struct{})
+	lastAttemptedAuthID := ""
 	var lastErr error
 	var upstreamErr error
 	var roundTiming homeRetryRoundTiming
@@ -1084,7 +1346,14 @@ func (m *Manager) executeStreamMixedOnce(ctx context.Context, providers []string
 			}
 			return nil, &Error{Code: "auth_not_found", Message: "no auth available"}
 		}
-		opts.Metadata = cloneRequestMetadata(opts.Metadata)
+		opts.Metadata = cloneRequestMetadata(baseMetadata)
+		if !homeMode && lastAttemptedAuthID != "" {
+			// Preserve the mid-round selected_auth_id signal for scheduler plugins (#7434)
+			// as a one-shot signal after an executed failure without carrying over
+			// affinity/LCP, selection_id, or index keys from prior attempts.
+			opts.Metadata[cliproxyexecutor.SelectedAuthMetadataKey] = lastAttemptedAuthID
+			lastAttemptedAuthID = ""
+		}
 		pickOpts := opts
 		if homeMode {
 			pickOpts = withHomeRetryRound(pickOpts, retryRound)
@@ -1182,6 +1451,9 @@ func (m *Manager) executeStreamMixedOnce(ctx context.Context, providers []string
 			}
 		}
 		publishSelectedAuthMetadata(opts.Metadata, auth)
+		if homeMode {
+			syncPublishedSelectedAuthMetadata(pickOpts.Metadata, opts.Metadata)
+		}
 
 		tried[auth.ID] = struct{}{}
 		execCtx := ctx
@@ -1227,13 +1499,25 @@ func (m *Manager) executeStreamMixedOnce(ctx context.Context, providers []string
 			continue
 		}
 		attempted[auth.ID] = struct{}{}
+		if authID := strings.TrimSpace(auth.ID); authID != "" {
+			lastAttemptedAuthID = authID
+		}
+		var preparedAuth *Auth
 		var errPrepare error
 		if selection != nil {
-			auth, errPrepare = m.prepareHomeRequestAuth(execCtx, executor, selection)
+			preparedAuth, errPrepare = m.prepareHomeRequestAuth(execCtx, executor, selection)
 		} else {
-			auth, errPrepare = m.prepareRequestAuth(execCtx, executor, auth)
+			preparedAuth, errPrepare = m.prepareRequestAuth(execCtx, executor, auth)
 		}
 		if errPrepare != nil {
+			errPrepare = markUpstreamExecutionAttemptFromContext(execCtx, errPrepare)
+			if errCtx := execCtx.Err(); errCtx != nil {
+				if selection != nil {
+					releaseAttempt()
+					selection.End("attempt_canceled")
+				}
+				return nil, errCtx
+			}
 			if selection != nil {
 				excludeAuth := shouldExcludeHomeAuthAfterStreamError(execCtx, auth, errPrepare)
 				if homeSameAuthRetries[auth.ID] > 0 {
@@ -1255,11 +1539,36 @@ func (m *Manager) executeStreamMixedOnce(ctx context.Context, providers []string
 				stateModel = canonicalModelKey(routeModel)
 			}
 			result := Result{AuthID: auth.ID, Provider: provider, Model: stateModel, RouteModel: routeModel, Success: false, Error: resultErrorFromError(errPrepare), Options: pickOpts, AccessToken: authAccessTokenForRequest(execCtx, auth, pickOpts.Headers), CredentialVersion: auth.CredentialVersion, RegistrationEpoch: auth.RegistrationEpoch}
+			if ra := retryAfterFromError(errPrepare); ra != nil {
+				result.RetryAfter = ra
+			}
+			if isCredentialScopedError(errPrepare) {
+				result.CredentialScope = true
+			}
+			action, okAction := matchRequestScopedErrorAction(auth, errPrepare, m.runtimeConfigSnapshot())
+			applyRequestScopedActionToResult(action, okAction, &result)
 			if selection != nil {
 				m.reportHomeResult(execCtx, result, auth)
 				releaseAttempt()
 			} else {
 				m.MarkResult(execCtx, result)
+			}
+			errPrepare = annotateTrustedRetryAfterByHint(errPrepare)
+			syncPreferredUpstreamError(&upstreamErr, errPrepare)
+			if isRequestStopError(errPrepare) || isRequestScopedStop(action, okAction) {
+				if selection != nil {
+					selection.End("request_stopped")
+				}
+				if isRequestStopError(errPrepare) {
+					return nil, errPrepare
+				}
+				return nil, wrapRequestStopError(errPrepare)
+			}
+			if !okAction && isRequestInvalidError(errPrepare) {
+				if selection != nil {
+					selection.End("request_invalid")
+				}
+				return nil, errPrepare
 			}
 			lastErr = errPrepare
 			if homeMode {
@@ -1271,6 +1580,9 @@ func (m *Manager) executeStreamMixedOnce(ctx context.Context, providers []string
 				}
 			}
 			continue
+		}
+		if preparedAuth != nil {
+			auth = preparedAuth
 		}
 		execReq := sanitizeDownstreamWebsocketFallbackRequest(execCtx, auth, req)
 		if selection != nil && !restoreExecutionModel {
@@ -1323,18 +1635,17 @@ func (m *Manager) executeStreamMixedOnce(ctx context.Context, providers []string
 		}
 		streamResult, errStream := m.executeStreamWithModelPool(execCtx, executor, auth, provider, execReq, execOpts, routeModel, streamExecutionModel, models, pooled, aliasResult, routing, !homeMode || selection != nil, selection != nil)
 		if errStream != nil {
-			if hasUpstreamExecutionAttempt(errStream) {
-				upstreamErr = errStream
-			}
+			syncPreferredUpstreamError(&upstreamErr, errStream)
 			action, okAction := matchRequestScopedErrorAction(auth, errStream, m.runtimeConfigSnapshot())
-			if isRequestScopedStop(action, okAction) || (!okAction && (isRequestInvalidError(errStream) || cliproxyexecutor.IsUpstreamWebsocketTurnError(errStream))) {
+			terminalStop := isRequestStopError(errStream) || (!okAction && isRequestTerminatedError(errStream) && !isCredentialScopedError(errStream))
+			if terminalStop || isRequestScopedStop(action, okAction) || (!okAction && (isRequestInvalidError(errStream) || cliproxyexecutor.IsUpstreamWebsocketTurnError(errStream))) {
 				// Only redispatch needs a release acknowledgement. Preserve the final
 				// response even when Home cannot acknowledge the released admission.
 				if selection != nil {
 					releaseAttempt()
 					selection.End("request_stopped")
 				}
-				if isRequestScopedStop(action, okAction) {
+				if isRequestScopedStop(action, okAction) && !isRequestStopError(errStream) {
 					return nil, wrapRequestStopError(errStream)
 				}
 				return nil, errStream
@@ -1418,15 +1729,151 @@ func withAttemptedAuthTracker(opts cliproxyexecutor.Options, attempted map[strin
 	return opts
 }
 
+type metadataCloneVisitKey struct {
+	ptr      uintptr
+	capacity int
+	isSlice  bool
+	typ      reflect.Type
+}
+
+var metadataMapAnyType = reflect.TypeFor[map[string]any]()
+
 func cloneRequestMetadata(src map[string]any) map[string]any {
 	if len(src) == 0 {
 		return make(map[string]any, 4)
 	}
 	dst := make(map[string]any, len(src)+4)
+	var visited map[metadataCloneVisitKey]any
+	rootKey := metadataCloneVisitKey{ptr: reflect.ValueOf(src).Pointer()}
 	for k, v := range src {
-		dst[k] = v
+		dst[k] = cloneRequestMetadataValue(v, rootKey, dst, &visited)
 	}
 	return dst
+}
+
+func cloneRequestMetadataValue(v any, rootKey metadataCloneVisitKey, rootDst map[string]any, visited *map[metadataCloneVisitKey]any) any {
+	switch v.(type) {
+	case nil, string, bool, int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64, uintptr, float32, float64, func(string):
+		return v
+	}
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.Map:
+		if rv.IsNil() {
+			return v
+		}
+		key := metadataCloneVisitKey{ptr: rv.Pointer()}
+		if key == rootKey {
+			if rv.Type() == metadataMapAnyType {
+				return rootDst
+			}
+			return reflect.ValueOf(rootDst).Convert(rv.Type()).Interface()
+		}
+		if *visited == nil {
+			*visited = make(map[metadataCloneVisitKey]any)
+		} else if existing, ok := (*visited)[key]; ok {
+			ev := reflect.ValueOf(existing)
+			if ev.Type() == rv.Type() {
+				return existing
+			}
+			return ev.Convert(rv.Type()).Interface()
+		}
+		cloned := reflect.MakeMapWithSize(rv.Type(), rv.Len())
+		(*visited)[key] = cloned.Interface()
+		elemType := rv.Type().Elem()
+		iter := rv.MapRange()
+		for iter.Next() {
+			cloned.SetMapIndex(iter.Key(), cloneReflectMetadataElement(iter.Value(), elemType, rootKey, rootDst, visited))
+		}
+		return cloned.Interface()
+	case reflect.Slice:
+		if rv.IsNil() {
+			return v
+		}
+		if rv.Cap() == 0 {
+			return reflect.MakeSlice(rv.Type(), 0, 0).Interface()
+		}
+		elemType := rv.Type().Elem()
+		if elemType.Size() == 0 {
+			return reflect.MakeSlice(rv.Type(), rv.Len(), rv.Cap()).Interface()
+		}
+		key := metadataCloneVisitKey{ptr: rv.Pointer(), capacity: rv.Cap(), isSlice: true, typ: elemType}
+		if *visited == nil {
+			*visited = make(map[metadataCloneVisitKey]any)
+		} else if existing, ok := (*visited)[key]; ok {
+			ev := reflect.ValueOf(existing)
+			if ev.Type() != rv.Type() {
+				ev = ev.Convert(rv.Type())
+			}
+			return ev.Slice(0, rv.Len()).Interface()
+		}
+		clonedFull := reflect.MakeSlice(rv.Type(), rv.Cap(), rv.Cap())
+		(*visited)[key] = clonedFull.Interface()
+		fullSrc := rv.Slice(0, rv.Cap())
+		switch elemType.Kind() {
+		case reflect.Map, reflect.Slice, reflect.Array, reflect.Struct, reflect.Interface:
+			for i := 0; i < rv.Cap(); i++ {
+				clonedFull.Index(i).Set(cloneReflectMetadataElement(fullSrc.Index(i), elemType, rootKey, rootDst, visited))
+			}
+		default:
+			reflect.Copy(clonedFull, fullSrc)
+		}
+		return clonedFull.Slice(0, rv.Len()).Interface()
+	case reflect.Array:
+		cloned := reflect.New(rv.Type()).Elem()
+		elemType := rv.Type().Elem()
+		for i := 0; i < rv.Len(); i++ {
+			cloned.Index(i).Set(cloneReflectMetadataElement(rv.Index(i), elemType, rootKey, rootDst, visited))
+		}
+		return cloned.Interface()
+	case reflect.Struct:
+		rt := rv.Type()
+		var cloned reflect.Value
+		for i := 0; i < rt.NumField(); i++ {
+			sf := rt.Field(i)
+			if !sf.IsExported() {
+				continue
+			}
+			fv := rv.Field(i)
+			switch fv.Kind() {
+			case reflect.Map, reflect.Slice, reflect.Array, reflect.Struct, reflect.Interface:
+				if !cloned.IsValid() {
+					cloned = reflect.New(rt).Elem()
+					cloned.Set(rv)
+				}
+				cloned.Field(i).Set(cloneReflectMetadataElement(fv, sf.Type, rootKey, rootDst, visited))
+			}
+		}
+		if !cloned.IsValid() {
+			return v
+		}
+		return cloned.Interface()
+	default:
+		return v
+	}
+}
+
+func cloneReflectMetadataElement(elem reflect.Value, elemType reflect.Type, rootKey metadataCloneVisitKey, rootDst map[string]any, visited *map[metadataCloneVisitKey]any) reflect.Value {
+	switch elem.Kind() {
+	case reflect.Interface:
+		if elem.IsNil() {
+			return reflect.Zero(elemType)
+		}
+		clonedVal := cloneRequestMetadataValue(elem.Interface(), rootKey, rootDst, visited)
+		if clonedVal == nil {
+			return reflect.Zero(elemType)
+		}
+		return reflect.ValueOf(clonedVal)
+	case reflect.Map, reflect.Slice:
+		if elem.IsNil() {
+			return elem
+		}
+		return reflect.ValueOf(cloneRequestMetadataValue(elem.Interface(), rootKey, rootDst, visited))
+	case reflect.Array, reflect.Struct:
+		return reflect.ValueOf(cloneRequestMetadataValue(elem.Interface(), rootKey, rootDst, visited))
+	default:
+		return elem
+	}
 }
 
 func ensureRequestedModelMetadata(opts cliproxyexecutor.Options, requestedModel string) cliproxyexecutor.Options {
@@ -1699,27 +2146,23 @@ func (m *Manager) PrepareRequestAuth(ctx context.Context, preparer RequestAuthPr
 		return preparer.PrepareRequestAuth(ctx, auth.Clone())
 	}
 
-	var prepareMu *sync.Mutex
-	if strings.EqualFold(strings.TrimSpace(auth.Provider), "meta") {
-		// Meta also mints on 401 recovery. Serialize both paths per credential.
-		lockValue, _ := m.refreshLocks.LoadOrStore(id, &authRefreshLock{})
-		prepareMu = &lockValue.(*authRefreshLock).mu
-	} else {
-		lockValue, _ := m.requestPrepareLocks.LoadOrStore(id, &requestAuthPrepareLock{})
-		prepareMu = &lockValue.(*requestAuthPrepareLock).mu
+	// Preparation shares the refresh lock so 401 recovery, auto-refresh and
+	// request preparation never race the same credential.
+	releaseRefresh, errLock := m.lockRefreshContext(ctx, id)
+	if errLock != nil {
+		return nil, errLock
 	}
-	prepareMu.Lock()
-	defer prepareMu.Unlock()
+	defer releaseRefresh()
 
-	target := auth.Clone()
 	m.mu.RLock()
 	current := m.auths[id]
+	var target *Auth
 	if current != nil {
 		target = current.Clone()
 	}
 	m.mu.RUnlock()
-	if current == nil && strings.EqualFold(strings.TrimSpace(auth.Provider), "meta") {
-		return nil, fmt.Errorf("prepare meta auth: credential no longer registered")
+	if target == nil {
+		return nil, fmt.Errorf("prepare %s auth: credential no longer registered", prepareProviderLabel(auth.Provider))
 	}
 
 	if !preparer.ShouldPrepareRequestAuth(target) {
@@ -1745,7 +2188,15 @@ func (m *Manager) PrepareRequestAuth(ctx context.Context, preparer RequestAuthPr
 	if strings.EqualFold(strings.TrimSpace(auth.Provider), "meta") {
 		return nil, fmt.Errorf("prepare meta auth: credential removed during mint")
 	}
-	return target, nil
+	return nil, fmt.Errorf("prepare %s auth: credential removed during preparation", prepareProviderLabel(auth.Provider))
+}
+
+func prepareProviderLabel(provider string) string {
+	label := strings.ToLower(strings.TrimSpace(provider))
+	if label == "" {
+		return "request"
+	}
+	return label
 }
 
 func contextWithRequestedModelAlias(ctx context.Context, opts cliproxyexecutor.Options, fallback string) context.Context {
@@ -1921,6 +2372,22 @@ func publishSelectedAuthMetadata(meta map[string]any, auth *Auth) {
 		if callback, ok := meta[cliproxyexecutor.SelectedAuthIndexCallbackMetadataKey].(func(string)); ok && callback != nil {
 			callback(authIndex)
 		}
+	}
+}
+
+func syncPublishedSelectedAuthMetadata(dst, src map[string]any) {
+	if dst == nil || src == nil {
+		return
+	}
+	if authID, ok := src[cliproxyexecutor.SelectedAuthMetadataKey]; ok {
+		dst[cliproxyexecutor.SelectedAuthMetadataKey] = authID
+	} else {
+		delete(dst, cliproxyexecutor.SelectedAuthMetadataKey)
+	}
+	if authIndex, ok := src[cliproxyexecutor.SelectedAuthIndexMetadataKey]; ok {
+		dst[cliproxyexecutor.SelectedAuthIndexMetadataKey] = authIndex
+	} else {
+		delete(dst, cliproxyexecutor.SelectedAuthIndexMetadataKey)
 	}
 }
 

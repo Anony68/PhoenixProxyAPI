@@ -116,10 +116,14 @@ type GroupStats struct {
 }
 
 // groupColumns maps public dimension names to SQL expressions; values never come from user input.
-func groupColumns(dim string, dayExpr string) (string, error) {
+func groupColumns(dim string, offsetMS int64) (string, error) {
 	switch dim {
 	case "day":
-		return dayExpr, nil
+		// Integer division gives the local day number on both SQLite and Postgres.
+		return fmt.Sprintf("((ts_ms + %d) / 86400000)", offsetMS), nil
+	case "hour":
+		// Local hour of day, 0-23.
+		return fmt.Sprintf("(((ts_ms + %d) %% 86400000) / 3600000)", offsetMS), nil
 	case "model", "provider", "auth_id", "api_key_id", "service_tier":
 		return dim, nil
 	case "":
@@ -129,17 +133,15 @@ func groupColumns(dim string, dayExpr string) (string, error) {
 	}
 }
 
-// Group aggregates matching events by up to two dimensions (day, model, provider, auth_id, api_key_id, service_tier).
+// Group aggregates matching events by up to two dimensions (day, hour, model, provider, auth_id, api_key_id, service_tier).
 func (e *Events) Group(ctx context.Context, f AnalyticsFilter, dims ...string) ([]GroupStats, error) {
 	if e == nil || e.db == nil {
 		return nil, fmt.Errorf("usage events unavailable")
 	}
 	offsetMS := int64(f.TZOffsetMinutes) * 60_000
-	// Integer division gives the local day number on both SQLite and Postgres.
-	dayExpr := fmt.Sprintf("((ts_ms + %d) / 86400000)", offsetMS)
 	cols := make([]string, 0, len(dims))
 	for _, d := range dims {
-		col, err := groupColumns(d, dayExpr)
+		col, err := groupColumns(d, offsetMS)
 		if err != nil {
 			return nil, err
 		}

@@ -93,11 +93,63 @@ func TestCrushKey(t *testing.T) {
 }
 
 func TestClaudeCodeSettings(t *testing.T) {
-	s := claudeCodeSettings("http://h:1")
+	s := claudeCodeSettings("http://h:1", []aliasPin{{Alias: "opus", Model: "analysis", Name: "Analysis"}, {Alias: "haiku", Model: "claude-haiku-4-5"}})
+	if got := ojson.Get(s, "env.ANTHROPIC_DEFAULT_OPUS_MODEL").String(); got != "claude-fable-5-dd-sisylana" {
+		t.Fatalf("opus pin = %q in %s", got, s)
+	}
+	if got := ojson.Get(s, "env.ANTHROPIC_DEFAULT_OPUS_MODEL_NAME").String(); got != "Analysis" {
+		t.Fatalf("opus name = %q", got)
+	}
+	if got := ojson.Get(s, "env.ANTHROPIC_DEFAULT_HAIKU_MODEL").String(); got != "claude-haiku-4-5" {
+		t.Fatalf("haiku pin = %q", got)
+	}
 	if got := ojson.Get(s, "env.ANTHROPIC_BASE_URL").String(); got != "http://h:1" {
 		t.Fatalf("base url = %q in %s", got, s)
 	}
 	if r := ojson.Get(s, "env._CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL"); !r.Exists() || r.String() != "" {
 		t.Fatalf("first-party assertion not cleared: %s", s)
+	}
+	if got := ojson.Get(s, "permissions.deny.0").String(); got != "Artifact" {
+		t.Fatalf("artifact tool not denied: %s", s)
+	}
+}
+
+func TestRunURLSavesDefault(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(os.Getenv("HOME"), ".config"))
+	t.Setenv("APPDATA", filepath.Join(os.Getenv("HOME"), "AppData"))
+	t.Setenv("PHOENIX_PROXY_URL", "")
+	var out, errOut strings.Builder
+	if code := runURL([]string{"ftp://x"}, &out, &errOut); code != 2 {
+		t.Fatalf("bad url code = %d", code)
+	}
+	if code := runURL([]string{"http://100.68.49.208:8317/"}, &out, &errOut); code != 0 {
+		t.Fatalf("save code = %d %s", code, errOut.String())
+	}
+	if got := serverURL(""); got != "http://100.68.49.208:8317" {
+		t.Fatalf("serverURL = %q", got)
+	}
+	if got := serverURL("http://flag:1"); got != "http://flag:1" {
+		t.Fatalf("flag did not win: %q", got)
+	}
+	if code := runURL([]string{"--reset"}, &out, &errOut); code != 0 || serverURL("") != defaultClaudeCodeURL {
+		t.Fatalf("reset code = %d url = %q", code, serverURL(""))
+	}
+}
+
+func TestHeadroomFlagAndURL(t *testing.T) {
+	opts, err := ParseClaudeCodeArgs([]string{"--headroom", "--model", "m", "--", "--resume"})
+	if err != nil || !opts.Headroom || opts.Model != "m" || opts.ClaudeArgs[len(opts.ClaudeArgs)-1] != "--resume" {
+		t.Fatalf("parse: %+v %v", opts, err)
+	}
+	for in, want := range map[string]string{
+		"http://192.168.0.5:8317":    "http://192.168.0.5:8318",
+		"http://100.68.49.208:8317/": "http://100.68.49.208:8318",
+		"https://proxy.lan":          "https://proxy.lan:8318",
+		"http://[fd00::1]:8317":      "http://[fd00::1]:8318",
+	} {
+		if got := headroomURL(in); got != want {
+			t.Errorf("headroomURL(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

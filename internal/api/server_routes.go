@@ -58,6 +58,7 @@ func (s *Server) setupRoutes() {
 	s.engine.GET("/install.sh", s.serveLauncherInstallScript)
 	s.engine.GET("/install.ps1", s.serveLauncherInstallScript)
 	s.engine.GET("/launcher/:file", s.serveLauncherBinary)
+	s.engine.GET("/p/:id", s.servePage)
 	openaiHandlers := openai.NewOpenAIAPIHandler(s.handlers)
 	geminiHandlers := gemini.NewGeminiAPIHandler(s.handlers)
 	claudeCodeHandlers := claude.NewClaudeCodeAPIHandler(s.handlers)
@@ -74,6 +75,9 @@ func (s *Server) setupRoutes() {
 			c.Set(handlers.ModelDetailIDContextKey, strings.TrimPrefix(c.Param("model"), "/"))
 			s.unifiedModelsHandler(openaiHandlers, claudeCodeHandlers)(c)
 		})
+		v1.GET("/me/status", meStatusHandler)
+		v1.POST("/pages", s.createPage)
+		v1.GET("/launcher/config", s.serveLauncherConfig)
 		v1.POST("/chat/completions", openaiHandlers.ChatCompletions)
 		v1.POST("/completions", openaiHandlers.Completions)
 		v1.POST("/images/generations", openaiHandlers.ImagesGenerations)
@@ -144,8 +148,13 @@ func (s *Server) setupRoutes() {
 		v1beta.GET("/models/*action", s.geminiGetHandler(geminiHandlers))
 	}
 
-	// Root endpoint
+	// Root endpoint: browsers get the install guide, API clients keep the JSON summary.
+	s.engine.GET("/guide", s.serveGuide)
 	s.engine.GET("/", func(c *gin.Context) {
+		if strings.Contains(c.GetHeader("Accept"), "text/html") {
+			s.serveGuide(c)
+			return
+		}
 		c.JSON(http.StatusOK, gin.H{
 			"message": "PhoenixProxy Server",
 			"endpoints": []string{

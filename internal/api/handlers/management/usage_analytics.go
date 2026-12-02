@@ -12,7 +12,9 @@ import (
 )
 
 type analyticsRow struct {
-	Date     string `json:"date,omitempty"`
+	Date string `json:"date,omitempty"`
+	// Hour is the viewer-local hour of day (0-23); a pointer so hour 0 is not omitted.
+	Hour     *int   `json:"hour,omitempty"`
 	Model    string `json:"model,omitempty"`
 	Provider string `json:"provider,omitempty"`
 	AuthID   string `json:"auth_id,omitempty"`
@@ -182,6 +184,10 @@ func buildUsageAnalytics(ctx context.Context, events *usage.Events, f usage.Anal
 				switch dim {
 				case "day":
 					row.Date = dayNumberToDate(val)
+				case "hour":
+					if h, errHour := strconv.Atoi(strings.TrimSpace(val)); errHour == nil {
+						row.Hour = &h
+					}
 				case "model":
 					row.Model = val
 				case "provider":
@@ -230,6 +236,7 @@ func buildUsageAnalytics(ctx context.Context, events *usage.Events, f usage.Anal
 		{"by_service_tier", []string{"service_tier"}},
 		{"daily_by_model", []string{"day", "model"}},
 		{"daily_by_provider", []string{"day", "provider"}},
+		{"hourly_by_api_key", []string{"api_key_id", "day", "hour"}},
 	}
 	for _, s := range sections {
 		rows, errGroup := group(s.dims...)

@@ -2,6 +2,7 @@ package combo
 
 import (
 	"context"
+	"errors"
 	"testing"
 )
 
@@ -76,5 +77,20 @@ func TestCreateSlugIDAndLookup(t *testing.T) {
 	}
 	if _, _, err := svc.Create(ctx, CreateInput{ID: "Bad ID", Name: "x", Strategy: StrategyFillFirst, Members: []Member{{Model: "m"}}}); err == nil {
 		t.Fatal("want invalid id error")
+	}
+}
+
+func TestCredentialStrategyValidation(t *testing.T) {
+	svc := NewService(NewMemoryStore(), nil)
+	ctx := context.Background()
+	_, _, err := svc.Create(ctx, CreateInput{Name: "cs", Strategy: StrategyFillFirst, Members: []Member{{Model: "m"}},
+		Options: Options{CredentialStrategy: "most-quota"}})
+	if err != nil {
+		t.Fatalf("most-quota rejected: %v", err)
+	}
+	_, _, err = svc.Create(ctx, CreateInput{Name: "cs2", Strategy: StrategyFillFirst, Members: []Member{{Model: "m"}},
+		Options: Options{CredentialStrategy: "random"}})
+	if !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("unknown credential_strategy: err=%v, want ErrInvalidInput", err)
 	}
 }

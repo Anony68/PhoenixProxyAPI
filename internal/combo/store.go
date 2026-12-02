@@ -25,6 +25,8 @@ type Store interface {
 	List(ctx context.Context) ([]Combo, error)
 	Update(ctx context.Context, c Combo) error
 	Delete(ctx context.Context, id string) error
+	// Rename changes a combo id and every reference to it (key ACLs, usage) atomically.
+	Rename(ctx context.Context, oldID, newID string) error
 }
 
 type MemoryStore struct {
@@ -96,6 +98,23 @@ func (s *MemoryStore) Update(_ context.Context, c Combo) error {
 		s.byName[c.Name] = c.ID
 	}
 	s.byID[c.ID] = c
+	return nil
+}
+
+func (s *MemoryStore) Rename(_ context.Context, oldID, newID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, ok := s.byID[oldID]
+	if !ok {
+		return ErrNotFound
+	}
+	if _, exists := s.byID[newID]; exists {
+		return ErrNameConflict
+	}
+	delete(s.byID, oldID)
+	c.ID = newID
+	s.byID[newID] = c
+	s.byName[c.Name] = newID
 	return nil
 }
 
@@ -198,6 +217,78 @@ WHERE id = ?`),
 	n, _ := res.RowsAffected()
 	if n == 0 {
 		return ErrNotFound
+	}
+	return nil
+}
+
+// Rename moves the combo, its usage rows and the API key ACL entries that name it to newID in
+// one transaction. The tables share this database (see AGENTS.md: API Manager and Combo share one DB).
+func (s *SQLiteStore) Rename(ctx context.Context, oldID, newID string) (err error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("rename combo: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			_ = tx.Rollback()
+		}
+	}()
+	res, err := tx.ExecContext(ctx, s.q(`UPDATE combos SET id = ? WHERE id = ?`), newID, oldID)
+	if err != nil {
+		if postgres.IsUniqueViolation(err) {
+			return ErrNameConflict
+		}
+		return fmt.Errorf("rename combo: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	for _, table := range []string{"combo_usage_totals", "combo_usage_buckets"} {
+		if _, err = tx.ExecContext(ctx, s.q(`UPDATE `+table+` SET combo_id = ? WHERE combo_id = ?`), newID, oldID); err != nil {
+			return fmt.Errorf("rename combo usage: %w", err)
+		}
+	}
+	if err = renameKeyACLs(ctx, tx, s.q, oldID, newID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func renameKeyACLs(ctx context.Context, tx *sql.Tx, q func(string) string, oldID, newID string) error {
+	rows, err := tx.QueryContext(ctx, q(`SELECT id, allowed_combos_json FROM api_keys`))
+	if err != nil {
+		return fmt.Errorf("rename combo acl: %w", err)
+	}
+	updates := map[string]string{}
+	for rows.Next() {
+		var id, raw string
+		if err = rows.Scan(&id, &raw); err != nil {
+			_ = rows.Close()
+			return fmt.Errorf("rename combo acl: %w", err)
+		}
+		var list []string
+		if json.Unmarshal([]byte(raw), &list) != nil {
+			continue
+		}
+		changed := false
+		for i, v := range list {
+			if v == oldID {
+				list[i], changed = newID, true
+			}
+		}
+		if changed {
+			out, _ := json.Marshal(list)
+			updates[id] = string(out)
+		}
+	}
+	_ = rows.Close()
+	if err = rows.Err(); err != nil {
+		return fmt.Errorf("rename combo acl: %w", err)
+	}
+	for id, raw := range updates {
+		if _, err = tx.ExecContext(ctx, q(`UPDATE api_keys SET allowed_combos_json = ? WHERE id = ?`), raw, id); err != nil {
+			return fmt.Errorf("rename combo acl: %w", err)
+		}
 	}
 	return nil
 }

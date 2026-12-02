@@ -50,8 +50,8 @@ func (m *Manager) comboFailoverMembers(ctx context.Context, opts cliproxyexecuto
 	return c.Members
 }
 
-// hasAvailableAuthForMember checks the credential pinned to this combo member, or
-// any matching credential if the member is unpinned.
+// hasAvailableAuthForMember reports whether the credential pinned to this combo member, or any
+// matching credential if the member is unpinned, can serve the model right now.
 func (m *Manager) hasAvailableAuthForMember(ctx context.Context, member combo.Member) bool {
 	model := strings.TrimSpace(member.Model)
 	pinned := strings.TrimSpace(member.Credential)
@@ -87,15 +87,15 @@ func (m *Manager) hasAvailableAuthForMember(ctx context.Context, member combo.Me
 			continue
 		}
 		checkModel := m.selectionModelForAuth(candidate, model)
-		blocked, reason, _ := isAuthBlockedForModelForRequest(ctx, candidate, checkModel, now)
-		if !blocked || reason != blockReasonCooldown {
+		// Disabled, unauthorized and expired credentials are as unusable as cooled-down ones.
+		if blocked, _, _ := isAuthBlockedForModelForRequest(ctx, candidate, checkModel, now); !blocked {
 			return true
 		}
 	}
 	return false
 }
 
-// filterComboCooldownMembers drops members whose credentials are all in cooldown. An empty
+// filterComboCooldownMembers drops members whose credentials are all disabled or in cooldown. An empty
 // result falls back to the full member list so a fully cooled-down combo still reports the
 // original error instead of "no members".
 func (m *Manager) filterComboCooldownMembers(ctx context.Context, c combo.Combo) []combo.Member {

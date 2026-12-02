@@ -249,3 +249,32 @@ func TestProxyConnectionPoolCustomDefaultTransportDeclinesPooling(t *testing.T) 
 		t.Fatalf("client.Transport = %T, want nil so client uses http.DefaultTransport", client.Transport)
 	}
 }
+
+func TestProxyClientsFailClosedOnUnusableProxy(t *testing.T) {
+	var hits atomic.Int64
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+	}))
+	defer server.Close()
+
+	auth := &cliproxyauth.Auth{ProxyURL: "ftp://bad-proxy.example:21"}
+	clients := map[string]*http.Client{
+		"proxy-aware": NewProxyAwareHTTPClient(context.Background(), nil, auth, 0),
+		"devin":       NewDevinHTTPClient(context.Background(), nil, auth, 0),
+		"utls":        NewUtlsHTTPClient(context.Background(), nil, auth, 0),
+		"global":      NewProxyAwareHTTPClient(context.Background(), &config.Config{SDKConfig: sdkconfig.SDKConfig{ProxyURL: "not a url"}}, nil, 0),
+	}
+	for name, client := range clients {
+		resp, errGet := client.Get(server.URL)
+		if errGet == nil {
+			_ = resp.Body.Close()
+			t.Fatalf("%s: request succeeded through an unusable proxy", name)
+		}
+		if !strings.Contains(errGet.Error(), "refusing direct connection") {
+			t.Fatalf("%s: error = %v, want fail-closed proxy error", name, errGet)
+		}
+	}
+	if got := hits.Load(); got != 0 {
+		t.Fatalf("upstream hits = %d, want 0 (no direct fallback)", got)
+	}
+}

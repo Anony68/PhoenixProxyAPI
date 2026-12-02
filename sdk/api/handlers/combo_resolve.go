@@ -176,11 +176,12 @@ func ModelsForRequest(ctx context.Context, models []map[string]any) []map[string
 			continue
 		}
 		entry := map[string]any{
-			"id":       c.ID,
-			"name":     c.Name,
-			"object":   "model",
-			"created":  c.CreatedAt.Unix(),
-			"owned_by": "combo",
+			"id":           c.ID,
+			"name":         c.Name,
+			"display_name": c.Name,
+			"object":       "model",
+			"created":      c.CreatedAt.Unix(),
+			"owned_by":     "combo",
 		}
 		// Any member may serve a request, so the combo advertises the smallest member limits.
 		if ctxLen, maxOut := comboMemberLimits(c.Members); ctxLen > 0 {

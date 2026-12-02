@@ -133,6 +133,7 @@ func (h *Handler) UpdateCombo(c *gin.Context) {
 		return
 	}
 	var body struct {
+		ID       *string         `json:"id"`
 		Name     *string         `json:"name"`
 		Strategy *string         `json:"strategy"`
 		Enabled  *bool           `json:"enabled"`
@@ -144,6 +145,7 @@ func (h *Handler) UpdateCombo(c *gin.Context) {
 		return
 	}
 	updated, warnings, err := svc.Update(c.Request.Context(), c.Param("id"), combo.UpdateInput{
+		ID:       body.ID,
 		Name:     body.Name,
 		Strategy: body.Strategy,
 		Enabled:  body.Enabled,

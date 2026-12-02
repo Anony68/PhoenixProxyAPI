@@ -363,7 +363,7 @@ func (e *CursorExecutor) open(ctx context.Context, auth *cliproxyauth.Auth, fram
 		if code == 0 {
 			code, msg = resp.StatusCode, string(body)
 		}
-		return nil, statusErr{code: code, msg: msg}
+		return nil, cursorStatusErr(code, msg)
 	}
 	return conn, nil
 }
@@ -523,6 +523,19 @@ func cursorRetryableTurn(turn *cursorTurn, err error) bool {
 	return turn.content.Len() == 0 && len(turn.toolCalls) == 0 && len(turn.pending) == 0 && len(turn.pendingBuiltin) == 0
 }
 
+// cursorStatusErr carries the reset time of a usage-limit 429 ("It resets in 3 days") as the
+// retry hint, so the account is not called again until then. Account-wide limits are
+// credential-scoped; a model entitlement (404) cools only that model.
+func cursorStatusErr(code int, msg string) statusErr {
+	err := statusErr{code: code, msg: msg}
+	if code == http.StatusTooManyRequests {
+		err.retryAfter = helps.CursorResetHint(msg)
+		// Cursor usage limits are account-wide (OmniRoute keeps Cursor off its per-model quota list).
+		err.credentialScoped = true
+	}
+	return err
+}
+
 // cursorErrorFromJSON maps a Connect JSON error ({"error":{"code","message"}}) to an HTTP status.
 func cursorErrorFromJSON(body []byte) (int, string) {
 	trimmed := bytes.TrimSpace(body)
@@ -534,7 +547,10 @@ func cursorErrorFromJSON(body []byte) (int, string) {
 		return 0, ""
 	}
 	code := errNode.Get("code").String()
-	msg := firstNonEmpty(errNode.Get("details.0.debug.details.title").String(), errNode.Get("details.0.debug.details.detail").String(), errNode.Get("message").String(), code, "cursor upstream error")
+	msg := firstNonEmpty(helps.CursorErrorDetailText(errNode.Get("details.0")), errNode.Get("message").String(), code, "cursor upstream error")
+	if status := helps.ClassifyCursorError(code, msg); status != 0 {
+		return status, msg
+	}
 	lower := strings.ToLower(code + " " + msg)
 	switch {
 	case strings.Contains(lower, "resource_exhausted"), strings.Contains(lower, "rate limit"), strings.Contains(lower, "quota"), strings.Contains(lower, "too many requests"):
@@ -705,7 +721,7 @@ func (t *cursorTurn) handleFrame(flags byte, payload []byte, write func([]byte) 
 	if code, msg := cursorErrorFromJSON(payload); code != 0 {
 		log.Debugf("cursor executor: frame flags=%d bytes=%d error status=%d message=%q", flags, len(payload), code, msg)
 		if t.content.Len() == 0 {
-			t.upstreamErr = statusErr{code: code, msg: msg}
+			t.upstreamErr = cursorStatusErr(code, msg)
 		} else {
 			log.Warnf("cursor executor: upstream error after partial output, reply is truncated (status=%d message=%q content_chars=%d tool_calls=%d)", code, msg, t.content.Len(), len(t.toolCalls))
 		}

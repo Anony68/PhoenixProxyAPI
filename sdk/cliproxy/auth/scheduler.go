@@ -22,6 +22,8 @@ const (
 	schedulerStrategyRoundRobin         schedulerStrategy = 1
 	schedulerStrategyFillFirst          schedulerStrategy = 2
 	schedulerStrategyWeightedRoundRobin schedulerStrategy = 3
+	// schedulerStrategyMostQuota picks the ready credential with the most polled quota left.
+	schedulerStrategyMostQuota schedulerStrategy = 4
 )
 
 // scheduledState describes how an auth currently participates in a model shard.
@@ -412,6 +414,9 @@ func (s *authScheduler) pickSingleWithStrategy(ctx context.Context, provider, mo
 	defer s.mu.Unlock()
 	if strategy == schedulerStrategyCurrent {
 		strategy = s.strategy
+		if override, ok := comboCredentialStrategy(opts.Metadata); ok {
+			strategy = override
+		}
 	}
 	providerState := s.providers[providerKey]
 	if providerState == nil {
@@ -471,6 +476,9 @@ func (s *authScheduler) pickMixedWithStrategy(ctx context.Context, providers []s
 	defer s.mu.Unlock()
 	if strategy == schedulerStrategyCurrent {
 		strategy = s.strategy
+		if override, ok := comboCredentialStrategy(opts.Metadata); ok {
+			strategy = override
+		}
 	}
 	if pinnedAuthID != "" {
 		providerKey := s.authProviders[pinnedAuthID]
@@ -1384,6 +1392,8 @@ func (m *modelScheduler) pickReadyAtPriorityLocked(preferWebsocket bool, priorit
 		picked = view.pickFirst(predicate)
 	case schedulerStrategyWeightedRoundRobin:
 		picked = view.pickWeighted(predicate)
+	case schedulerStrategyMostQuota:
+		picked = view.pickMostQuota(predicate)
 	default:
 		picked = view.pickRoundRobin(predicate)
 	}
@@ -1650,6 +1660,30 @@ func (v *readyView) pickFirst(predicate func(*scheduledAuth) bool) *scheduledAut
 }
 
 // pickRoundRobin returns the next ready entry using flat round-robin traversal.
+// pickMostQuota returns the matching credential with the highest polled remaining quota. Ties
+// and credentials without a poll result rotate round-robin, so unknown quota never starves one.
+func (v *readyView) pickMostQuota(predicate func(*scheduledAuth) bool) *scheduledAuth {
+	best := -1.0
+	for _, entry := range v.flat {
+		if entry == nil || entry.auth == nil || (predicate != nil && !predicate(entry)) {
+			continue
+		}
+		if remaining, ok := QuotaRemaining(entry.auth.ID); ok && remaining > best {
+			best = remaining
+		}
+	}
+	if best < 0 {
+		return v.pickRoundRobin(predicate)
+	}
+	return v.pickRoundRobin(func(entry *scheduledAuth) bool {
+		if predicate != nil && !predicate(entry) {
+			return false
+		}
+		remaining, ok := QuotaRemaining(entry.auth.ID)
+		return ok && remaining == best
+	})
+}
+
 func (v *readyView) pickRoundRobin(predicate func(*scheduledAuth) bool) *scheduledAuth {
 	if len(v.flat) == 0 {
 		return nil

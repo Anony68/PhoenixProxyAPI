@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"sort"
 	"strings"
@@ -224,6 +225,12 @@ func (h *Handler) pollQuotaAuth(ctx context.Context, p *quotaPoller, auth *corea
 	if err != nil || len(windows) == 0 {
 		return
 	}
+	// The combo "most-quota" credential strategy ranks accounts by their tightest window.
+	lowest := windows[0].Remaining
+	for _, w := range windows[1:] {
+		lowest = math.Min(lowest, w.Remaining)
+	}
+	coreauth.RecordQuotaRemaining(auth.ID, lowest)
 	history := h.apiManagerUsage().QuotaHistory()
 	if history == nil {
 		return

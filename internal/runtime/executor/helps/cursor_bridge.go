@@ -8,8 +8,10 @@ package helps
 
 import (
 	"encoding/json"
+	"math"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/MoeForge/moego/ojson"
 )
@@ -46,7 +48,7 @@ var (
 	cursorAnnotationKeys   = []string{"$comment", "title", "description", "default", "examples", "deprecated", "readOnly", "writeOnly"}
 	cursorScalarKeys       = keySet(append([]string{"type"}, cursorAnnotationKeys...)...)
 	cursorArrayKeys        = keySet(append([]string{"type", "items"}, cursorAnnotationKeys...)...)
-	cursorTodoScalarKeys   = keySet(append([]string{"type", "enum"}, cursorAnnotationKeys...)...)
+	cursorStringKeys       = keySet(append([]string{"type", "enum", "minLength", "maxLength"}, cursorAnnotationKeys...)...)
 	cursorPlatformRe       = regexp.MustCompile(`(?i)\b(?:client\s+)?(?:platform|os|operating\s+system)\s*[:=]\s*["']?(win32|windows|linux|darwin|macos|posix)\b`)
 )
 
@@ -177,10 +179,27 @@ func propertySupports(v any, expected string) bool {
 	return hasOnlyKeys(m, cursorScalarKeys) && m["type"] == expected
 }
 
+// propertyAcceptsString checks a string property against the literal about to be sent,
+// including enum membership and minLength/maxLength bounds.
 func propertyAcceptsString(v any, actual string) bool {
 	m, ok := v.(map[string]any)
-	if !ok || !hasOnlyKeys(m, cursorTodoScalarKeys) || m["type"] != "string" {
+	if !ok || !hasOnlyKeys(m, cursorStringKeys) || m["type"] != "string" {
 		return false
+	}
+	// A real MCP grep tool bounds `pattern` (minLength: 1 is common); check the literal.
+	length := float64(utf8.RuneCountInString(actual))
+	for _, key := range []string{"minLength", "maxLength"} {
+		raw, has := m[key]
+		if !has {
+			continue
+		}
+		bound, okNum := raw.(float64)
+		if !okNum || bound < 0 || bound != math.Trunc(bound) {
+			return false
+		}
+		if (key == "minLength" && length < bound) || (key == "maxLength" && length > bound) {
+			return false
+		}
 	}
 	enum, exists := m["enum"]
 	if !exists {
@@ -389,6 +408,22 @@ func namedBridgeTools(tools []CursorBridgeTool, names []string) []CursorBridgeTo
 	return out
 }
 
+// selectStringProperty picks a string property that accepts actual (enum, minLength/maxLength).
+func selectStringProperty(s, props map[string]any, names []string, actual string) string {
+	required := keySet(requiredKeys(s)...)
+	for _, n := range names {
+		if required[n] && propertyAcceptsString(props[n], actual) {
+			return n
+		}
+	}
+	for _, n := range names {
+		if propertyAcceptsString(props[n], actual) {
+			return n
+		}
+	}
+	return ""
+}
+
 func selectProperty(s, props map[string]any, names []string, expected string) string {
 	required := keySet(requiredKeys(s)...)
 	for _, n := range names {
@@ -421,6 +456,11 @@ func directShellBridge(ev *CursorExecEvent, tools []CursorBridgeTool) *CursorBri
 		args.set(commandKey, ev.Command)
 		if cwdKey := selectProperty(s, props, cursorCwdNames, "string"); cwdKey != "" && ev.WorkingDir != "" {
 			args.set(cwdKey, ev.WorkingDir)
+		}
+		// Cursor stamps a timeout and a 24h hard timeout on every shell exec; the command runs on
+		// the client under its own limits, so map the timeout when expressible and never refuse.
+		if timeoutKey := selectProperty(s, props, []string{"timeout"}, "number"); timeoutKey != "" && ev.Timeout > 0 {
+			args.set(timeoutKey, ev.Timeout)
 		}
 		if propertySupports(props["description"], "string") {
 			args.set("description", cursorBridgeDescription)
@@ -505,13 +545,13 @@ func grepBridge(ev *CursorExecEvent, tools []CursorBridgeTool) *CursorBridgeCall
 				continue
 			}
 			props := schemaProps(s)
-			patternKey := selectProperty(s, props, []string{"pattern", "glob"}, "string")
+			patternKey := selectStringProperty(s, props, []string{"pattern", "glob"}, ev.Glob)
 			if patternKey == "" {
 				continue
 			}
 			args := &orderedArgs{values: map[string]any{}}
 			args.set(patternKey, ev.Glob)
-			if pathKey := selectProperty(s, props, []string{"path", "dir", "directory"}, "string"); pathKey != "" && ev.Path != "" {
+			if pathKey := selectStringProperty(s, props, []string{"path", "dir", "directory"}, ev.Path); pathKey != "" && ev.Path != "" {
 				args.set(pathKey, ev.Path)
 			}
 			if hasAllRequired(s, args) {
@@ -526,16 +566,16 @@ func grepBridge(ev *CursorExecEvent, tools []CursorBridgeTool) *CursorBridgeCall
 			continue
 		}
 		props := schemaProps(s)
-		patternKey := selectProperty(s, props, []string{"pattern", "query", "regex"}, "string")
+		patternKey := selectStringProperty(s, props, []string{"pattern", "query", "regex"}, ev.Pattern)
 		if patternKey == "" {
 			continue
 		}
 		args := &orderedArgs{values: map[string]any{}}
 		args.set(patternKey, ev.Pattern)
-		if pathKey := selectProperty(s, props, []string{"path", "dir", "directory"}, "string"); pathKey != "" && ev.Path != "" {
+		if pathKey := selectStringProperty(s, props, []string{"path", "dir", "directory"}, ev.Path); pathKey != "" && ev.Path != "" {
 			args.set(pathKey, ev.Path)
 		}
-		if globKey := selectProperty(s, props, []string{"include", "glob", "filePattern"}, "string"); globKey != "" && ev.Glob != "" {
+		if globKey := selectStringProperty(s, props, []string{"include", "glob", "filePattern"}, ev.Glob); globKey != "" && ev.Glob != "" {
 			args.set(globKey, ev.Glob)
 		}
 		if hasAllRequired(s, args) {
@@ -662,11 +702,6 @@ func BridgeCursorBuiltinTool(ev *CursorExecEvent, tools []CursorBridgeTool, plat
 		return nil
 	}
 	if strings.TrimSpace(ev.Command) == "" {
-		return nil
-	}
-	// Client schemas do not carry Cursor's timeout limits; dropping them could
-	// broaden execution, so keep the rejection instead.
-	if ev.Timeout > 0 || ev.HardTimeout > 0 {
 		return nil
 	}
 	if ev.Variant == CursorExecBgShell || ev.IsBackground {

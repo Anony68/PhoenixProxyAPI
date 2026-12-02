@@ -688,6 +688,10 @@ type chatGPTWebAccumulator struct {
 	// nativeToolCall marks a turn that ended in a ChatGPT built-in tool call (web.run,
 	// container.exec, python, ...), which the client never sees.
 	nativeToolCall bool
+	// nativeRecipient and nativeText hold the last built-in tool call (for example "python" and
+	// its code), so a shell-capable client can run it through its own shell tool instead.
+	nativeRecipient string
+	nativeText      string
 	// inputIDs holds the IDs of messages this request sent; ChatGPT echoes them as
 	// snapshots and they must not become part of the new answer.
 	inputIDs map[string]bool
@@ -850,6 +854,7 @@ func (a *chatGPTWebAccumulator) consumeSnapshot(node ojson.Result) {
 	}
 	if a.patch.role == "assistant" && a.patch.recipient != "all" {
 		a.nativeToolCall = true
+		log.Debugf("chatgpt-web built-in tool message: %.400s", node.Raw)
 	}
 	if contentType := message.Get("content.content_type").String(); contentType != "" {
 		a.patch.contentType = contentType
@@ -882,6 +887,8 @@ func (a *chatGPTWebAccumulator) consumeSnapshot(node ojson.Result) {
 			}
 		}
 		a.patch.text = text.String()
+	} else if code := message.Get("content.text"); code.Type == ojson.String {
+		a.patch.text = code.String()
 	}
 	a.emitPatchText()
 	if finishType := message.Get("metadata.finish_details.type").String(); finishType != "" {
@@ -903,6 +910,12 @@ func (a *chatGPTWebAccumulator) switchMessage(id string) {
 }
 
 func (a *chatGPTWebAccumulator) emitPatchText() {
+	if a.patch.role == "assistant" && a.patch.recipient != "" && a.patch.recipient != "all" {
+		a.nativeRecipient = a.patch.recipient
+		if a.patch.text != "" {
+			a.nativeText = a.patch.text
+		}
+	}
 	// Tool messages carry file-search or browsing output that ChatGPT feeds to the model;
 	// only the assistant's text is the answer.
 	if a.patch.role != "" && a.patch.role != "assistant" {
@@ -964,6 +977,13 @@ func (a *chatGPTWebAccumulator) applyPatch(path, operation string, value ojson.R
 			}
 			a.patch.text = text.String()
 		}
+	case path == "/message/content/text":
+		// Built-in tool calls carry code content: {"content_type":"code","text":"..."}.
+		if operation == "append" {
+			a.patch.text += value.String()
+		} else {
+			a.patch.text = value.String()
+		}
 	case strings.HasPrefix(path, "/message/content/parts/0"):
 		if operation == "append" {
 			a.patch.text += value.String()
@@ -984,6 +1004,9 @@ func (a *chatGPTWebAccumulator) applyPatch(path, operation string, value ojson.R
 			a.finish(value.Get("type").String())
 		}
 	default:
+		if a.nativeToolCall {
+			log.Debugf("chatgpt-web unhandled patch during built-in tool call: %s %s %.300s", operation, path, value.Raw)
+		}
 		return false
 	}
 	a.emitPatchText()
@@ -1326,8 +1349,9 @@ func chatGPTWebNeedsToolRetry(accumulator *chatGPTWebAccumulator) bool {
 	if len(accumulator.result.ToolCalls) > 0 {
 		return false
 	}
-	// An empty reply (ChatGPT built-in tool use, or nothing at all) gives the client nothing to act on.
-	if strings.TrimSpace(accumulator.result.Text) == "" {
+	// An empty reply, or a preamble that ended in a ChatGPT built-in tool call, gives the client
+	// nothing to act on.
+	if accumulator.nativeToolCall || strings.TrimSpace(accumulator.result.Text) == "" {
 		return true
 	}
 	return chatGPTWebSandboxRefusal(accumulator.result.Text)
@@ -1361,7 +1385,7 @@ func logChatGPTWebToolAttempt(provider, authID string, attempt int, plan *chatGP
 		"native_tool": acc.nativeToolCall,
 		"refusal":     chatGPTWebSandboxRefusal(acc.result.Text),
 		"schema_ok":   chatGPTWebToolCallsSatisfy(plan, acc.result.ToolCalls),
-	}).Info("web tool attempt")
+	}).Infof("web tool attempt %d: text_len=%d reasoning_len=%d tool_calls=%d native=%t/%q done=%t handoff=%t refusal=%t head=%q native_head=%q", attempt+1, len(acc.result.Text), len(acc.result.ReasoningContent), len(acc.result.ToolCalls), acc.nativeToolCall, acc.nativeRecipient, acc.done, acc.handoffTopic != "", chatGPTWebSandboxRefusal(acc.result.Text), chatGPTWebLogHead(acc.result.Text), chatGPTWebLogHead(acc.nativeText))
 }
 
 // chatGPTWebUnusableToolTurn reports a final tool-mode answer the client cannot act on: no tool
@@ -1384,18 +1408,7 @@ func (e *ChatGPTWebExecutor) executeToolTurns(ctx context.Context, record *clipr
 	currentAuth := record
 	for attempt := 0; attempt < 3; attempt++ {
 		if attempt > 0 {
-			currentRequest = plan.request
-			currentRequest.ConversationID = lastAccumulator.patch.conversationID
-			currentRequest.ParentMessageID = lastAccumulator.patch.messageID
-			currentRequest.DeviceID = lastTurn.state.Request.DeviceID
-			currentRequest.SessionID = lastTurn.state.Request.SessionID
-			currentRequest.UserAgent = lastTurn.state.Request.UserAgent
-			// The conversation already holds the original messages; send only the correction.
-			currentRequest.Messages = append([]clientchatgptweb.ConversationMessage(nil), clientchatgptweb.ConversationMessage{
-				ID:      uuid.NewString(),
-				Author:  clientchatgptweb.ConversationAuthor{Role: "user"},
-				Content: clientchatgptweb.ConversationContent{ContentType: "text", Parts: []any{chatGPTWebRefusalRetryInstruction}},
-			})
+			currentRequest = chatGPTWebRetryRequest(plan, lastAccumulator, lastTurn.state.Request)
 		}
 		turn, updatedAuth, err := e.openTurnFitting(ctx, currentAuth, plan, currentRequest, opts)
 		if err != nil {
@@ -1407,7 +1420,7 @@ func (e *ChatGPTWebExecutor) executeToolTurns(ctx context.Context, record *clipr
 		if err != nil {
 			return nil, nil, currentAuth, err
 		}
-		accumulator.result.ToolCalls = parseChatGPTWebToolCalls(accumulator.result.Text)
+		accumulator.result.ToolCalls = chatGPTWebTurnToolCalls(plan, accumulator)
 		lastTurn, lastAccumulator = turn, accumulator
 		logChatGPTWebToolAttempt(authchatgptweb.Provider, currentAuth.ID, attempt, plan, accumulator)
 		if chatGPTWebToolCallsSatisfy(plan, accumulator.result.ToolCalls) && !chatGPTWebNeedsToolRetry(accumulator) {
@@ -1818,23 +1831,12 @@ func (e *ChatGPTWebExecutor) produceToolStream(ctx context.Context, record *clip
 		if err != nil {
 			return err
 		}
-		accumulator.result.ToolCalls = parseChatGPTWebToolCalls(accumulator.result.Text)
+		accumulator.result.ToolCalls = chatGPTWebTurnToolCalls(plan, accumulator)
 		logChatGPTWebToolAttempt(authchatgptweb.Provider, currentAuth.ID, attempt, plan, accumulator)
 		invalidToolChoice := !chatGPTWebToolCallsSatisfy(plan, accumulator.result.ToolCalls)
 		// The last attempt falls through to validateChatGPTWebResult, which decides acceptance.
 		if (invalidToolChoice || chatGPTWebNeedsToolRetry(accumulator)) && attempt < 2 {
-			currentRequest = plan.request
-			currentRequest.ConversationID = accumulator.patch.conversationID
-			currentRequest.ParentMessageID = accumulator.patch.messageID
-			currentRequest.DeviceID = currentTurn.state.Request.DeviceID
-			currentRequest.SessionID = currentTurn.state.Request.SessionID
-			currentRequest.UserAgent = currentTurn.state.Request.UserAgent
-			// The conversation already holds the original messages; send only the correction.
-			currentRequest.Messages = append([]clientchatgptweb.ConversationMessage(nil), clientchatgptweb.ConversationMessage{
-				ID:      uuid.NewString(),
-				Author:  clientchatgptweb.ConversationAuthor{Role: "user"},
-				Content: clientchatgptweb.ConversationContent{ContentType: "text", Parts: []any{chatGPTWebRefusalRetryInstruction}},
-			})
+			currentRequest = chatGPTWebRetryRequest(plan, accumulator, currentTurn.state.Request)
 			currentTurn, currentAuth, err = e.openTurnFitting(ctx, currentAuth, plan, currentRequest, opts)
 			if err != nil {
 				return err
@@ -2003,4 +2005,12 @@ func trimChatGPTWebConversation(messages []clientchatgptweb.ConversationMessage,
 		}
 	}
 	return out, dropped || cut
+}
+
+// chatGPTWebLogHead keeps the first 120 bytes of an answer for diagnosing tool turns.
+func chatGPTWebLogHead(text string) string {
+	if len(text) > 120 {
+		return text[:120]
+	}
+	return text
 }

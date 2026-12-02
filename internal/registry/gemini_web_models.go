@@ -13,18 +13,24 @@ var geminiWebModels = []struct{ id, name string }{
 	{"gemini-4-neon", "Gemini 4 Neon"},
 }
 
+// geminiWebContextTokens is the largest prompt gemini.google.com answered, measured with
+// `phoenix-proxy webprobe` (2026-11): 768,000 characters (~192K o200k tokens) passed and 1,000,000
+// got no answer. All ids share it because they route to the same account model.
+const geminiWebContextTokens = 192000
+
 // GetGeminiWebModels returns the gemini-web/<id> catalog.
 func GetGeminiWebModels() []*ModelInfo {
 	out := make([]*ModelInfo, 0, len(geminiWebModels))
 	for _, model := range geminiWebModels {
 		out = append(out, &ModelInfo{
-			ID:          "gemini-web/" + model.id,
-			Object:      "model",
-			OwnedBy:     "google",
-			Type:        "gemini-web",
-			DisplayName: model.name,
-			Name:        model.id,
-			Description: "Gemini consumer web app (gemini.google.com) through browser cookies.",
+			ID:            "gemini-web/" + model.id,
+			Object:        "model",
+			OwnedBy:       "google",
+			Type:          "gemini-web",
+			DisplayName:   model.name,
+			Name:          model.id,
+			Description:   "Gemini consumer web app (gemini.google.com) through browser cookies.",
+			ContextLength: geminiWebContextTokens,
 		})
 	}
 	return out

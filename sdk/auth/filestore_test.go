@@ -552,3 +552,19 @@ func TestFileTokenStoreSaveAllowsDeletingNonCredentialMetadata(t *testing.T) {
 		t.Fatalf("deleted proxy_url was resurrected in memory: %v", auth.Metadata["proxy_url"])
 	}
 }
+
+func TestFileTokenStoreListSkipsCacheDir(t *testing.T) {
+	baseDir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(baseDir, "cache"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(baseDir, "cache", "cursor-agent-cli-version.json"), []byte(`{"version":"2026.07.08-0c04a8a","fetchedAt":1}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store := NewFileTokenStore()
+	store.SetBaseDir(baseDir)
+	auths, err := store.List(context.Background())
+	if err != nil || len(auths) != 0 {
+		t.Fatalf("List = %d auths, err %v; want none", len(auths), err)
+	}
+}

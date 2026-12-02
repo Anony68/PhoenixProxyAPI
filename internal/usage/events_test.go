@@ -2,6 +2,7 @@ package usage
 
 import (
 	"context"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -51,6 +52,19 @@ func TestEventsGroupAndRetention(t *testing.T) {
 	}
 	if len(daily) != 2 {
 		t.Fatalf("daily rows = %+v", daily)
+	}
+
+	hourly, err := ev.Group(ctx, AnalyticsFilter{TZOffsetMinutes: 420}, "api_key_id", "hour")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotHourly := map[string]int64{}
+	for _, g := range hourly {
+		gotHourly[g.Key[0]+"@"+g.Key[1]] = g.Requests
+	}
+	// base is 03:00 local; base-30h is 21:00 local the day before.
+	if want := map[string]int64{"k1@3": 2, "k2@3": 1, "k2@21": 1}; !reflect.DeepEqual(gotHourly, want) {
+		t.Fatalf("hourly = %v, want %v", gotHourly, want)
 	}
 
 	traces, retried, err := ev.TraceStats(ctx, AnalyticsFilter{})

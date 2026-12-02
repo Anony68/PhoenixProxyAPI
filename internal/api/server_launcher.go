@@ -1,19 +1,23 @@
 package api
 
 import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 
+	"github.com/Anony68/PhoenixProxyAPI/internal/combo"
 	"github.com/Anony68/PhoenixProxyAPI/internal/managementasset"
 	"github.com/gin-gonic/gin"
 )
 
 // Launcher binaries are built by scripts/build-launcher.sh into <static>/launcher/.
 var (
-	launcherFileName = regexp.MustCompile(`^phoenix-((darwin|linux)-(amd64|arm64)|windows-(amd64|arm64)\.exe)$`)
+	launcherFileName = regexp.MustCompile(`^phoenix-((darwin|linux)-(amd64|arm64)|windows-(amd64|arm64)\.exe)(\.sha256)?$`)
 	launcherHost     = regexp.MustCompile(`^[A-Za-z0-9.\-:\[\]]+$`)
 )
 
@@ -35,9 +39,8 @@ chmod +x "$dir/phoenix.tmp"
 mv "$dir/phoenix.tmp" "$dir/phoenix"
 echo "phoenix installed to $dir/phoenix"
 case ":$PATH:" in *":$dir:"*) ;; *) echo "Add $dir to PATH: export PATH=\"$dir:\$PATH\"" ;; esac
-if [ "$BASE" != "http://192.168.0.5:8317" ]; then
-  echo "Server differs from the default; add: export PHOENIX_PROXY_URL=$BASE"
-fi
+# The launcher keeps the address it was installed from (LAN or VPN) as its default server.
+"$dir/phoenix" url "$BASE"
 command -v claude >/dev/null 2>&1 || echo "Claude Code not found: npm install -g @anthropic-ai/claude-code"
 echo "Run: phoenix help"
 `
@@ -60,9 +63,8 @@ if (-not (($userPath -split ';') -contains $dir)) {
   $env:Path = "$env:Path;$dir"
   Write-Host "Added $dir to the user PATH. Open a new terminal to pick it up elsewhere."
 }
-if ($Base -ne 'http://192.168.0.5:8317') {
-  Write-Host "Server differs from the default; set: setx PHOENIX_PROXY_URL $Base"
-}
+# The launcher keeps the address it was installed from (LAN or VPN) as its default server.
+& $exe url $Base
 if (-not (Get-Command claude -ErrorAction SilentlyContinue)) {
   Write-Host 'Claude Code not found: npm install -g @anthropic-ai/claude-code'
 }
@@ -76,29 +78,74 @@ func (s *Server) serveLauncherInstallScript(c *gin.Context) {
 		c.AbortWithStatus(http.StatusBadRequest)
 		return
 	}
-	scheme := "http"
-	// The mux connection wrapper gives plain HTTP requests an empty TLS state too.
-	if (c.Request.TLS != nil && c.Request.TLS.HandshakeComplete) || strings.EqualFold(c.GetHeader("X-Forwarded-Proto"), "https") {
-		scheme = "https"
-	}
 	script, contentType := launcherInstallScript, "text/x-shellscript; charset=utf-8"
 	if strings.HasSuffix(c.Request.URL.Path, ".ps1") {
 		script, contentType = launcherInstallPowerShell, "text/plain; charset=utf-8"
 	}
-	c.Data(http.StatusOK, contentType, []byte(strings.Replace(script, "__BASE__", scheme+"://"+host, 1)))
+	c.Data(http.StatusOK, contentType, []byte(strings.Replace(script, "__BASE__", requestBaseURL(c), 1)))
 }
 
-// serveLauncherBinary serves a prebuilt launcher binary by allowlisted name.
+// serveLauncherBinary serves a prebuilt launcher binary by allowlisted name. "<name>.sha256"
+// returns the binary's hex SHA-256, which the launcher compares with itself to self-update.
 func (s *Server) serveLauncherBinary(c *gin.Context) {
 	name := c.Param("file")
 	if !launcherFileName.MatchString(name) {
 		c.AbortWithStatus(http.StatusNotFound)
 		return
 	}
-	path := filepath.Join(managementasset.StaticDir(s.configFilePath), "launcher", name)
+	binName, wantSum := strings.CutSuffix(name, ".sha256")
+	path := filepath.Join(managementasset.StaticDir(s.configFilePath), "launcher", binName)
+	if wantSum {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			c.AbortWithStatus(http.StatusNotFound)
+			return
+		}
+		sum := sha256.Sum256(data)
+		c.String(http.StatusOK, hex.EncodeToString(sum[:]))
+		return
+	}
 	if _, err := os.Stat(path); err != nil {
 		c.AbortWithStatus(http.StatusNotFound)
 		return
 	}
 	c.FileAttachment(path, name)
+}
+
+// launcherAliases lists the Claude Code aliases phoenix may pin.
+var launcherAliases = []string{"opus", "sonnet", "haiku", "fable"}
+
+type launcherAlias struct{ Alias, Model, Name string }
+
+// launcherAliasPins resolves claude-code-router.model-aliases; a combo target gets its id and name.
+func (s *Server) launcherAliasPins(ctx context.Context) []launcherAlias {
+	cfg := s.getConfig()
+	if cfg == nil {
+		return nil
+	}
+	svc := combo.Current()
+	var out []launcherAlias
+	for _, alias := range launcherAliases {
+		model := strings.TrimSpace(cfg.ClaudeCodeRouter.ModelAliases[alias])
+		if model == "" {
+			continue
+		}
+		name := model
+		if svc != nil {
+			if item, err := svc.Lookup(ctx, model); err == nil {
+				model, name = item.ID, item.Name
+			}
+		}
+		out = append(out, launcherAlias{Alias: alias, Model: model, Name: name})
+	}
+	return out
+}
+
+// serveLauncherConfig returns the alias pins for `phoenix code`.
+func (s *Server) serveLauncherConfig(c *gin.Context) {
+	aliases := gin.H{}
+	for _, p := range s.launcherAliasPins(c.Request.Context()) {
+		aliases[p.Alias] = gin.H{"model": p.Model, "name": p.Name}
+	}
+	c.JSON(http.StatusOK, gin.H{"model_aliases": aliases})
 }

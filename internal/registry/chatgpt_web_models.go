@@ -96,6 +96,12 @@ func ChatGPTWebModelsFromUpstream(slugs []string) []*ModelInfo {
 	return buildChatGPTWebModelsFromIDs(append(append([]string(nil), slugs...), "auto"))
 }
 
+// chatgptWebContextTokens is the largest prompt chatgpt.com accepted on a Plus account, measured
+// with `phoenix-proxy webprobe` (2026-11): 128,000 characters (~32K o200k tokens) passed and
+// 256,000 returned 413 for gpt-6 and gpt-6.1-sol-wm. The cap is per message on the site, so every
+// chat model gets it; Pro accounts may take more.
+const chatgptWebContextTokens = 32000
+
 func buildChatGPTWebModelsFromIDs(ids []string) []*ModelInfo {
 	out := make([]*ModelInfo, 0, len(ids))
 	seen := make(map[string]struct{}, len(ids))
@@ -110,13 +116,14 @@ func buildChatGPTWebModelsFromIDs(ids []string) []*ModelInfo {
 		}
 		seen[id] = struct{}{}
 		out = append(out, &ModelInfo{
-			ID:          "chatgpt-web/" + id,
-			Object:      "model",
-			Created:     0,
-			OwnedBy:     "openai",
-			Type:        "chatgpt-web",
-			DisplayName: id,
-			Name:        id,
+			ID:            "chatgpt-web/" + id,
+			Object:        "model",
+			Created:       0,
+			OwnedBy:       "openai",
+			Type:          "chatgpt-web",
+			DisplayName:   id,
+			Name:          id,
+			ContextLength: chatgptWebContextTokens,
 		})
 	}
 	return out
@@ -165,6 +172,9 @@ func normalizeChatGPTWebModels(models []*ModelInfo) []*ModelInfo {
 		}
 		if cloned.Name == "" {
 			cloned.Name = id
+		}
+		if cloned.ContextLength == 0 {
+			cloned.ContextLength = chatgptWebContextTokens
 		}
 		out = append(out, cloned)
 	}

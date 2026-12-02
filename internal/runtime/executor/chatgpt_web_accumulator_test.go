@@ -57,6 +57,9 @@ func TestGeminiWebAppExtensionAnswerDetected(t *testing.T) {
 	if !geminiWebAppExtensionAnswer("Sure. First, I'll need your permission to turn on the Google Ads app.") {
 		t.Fatal("Gemini app-extension answer must be detected")
 	}
+	if !geminiWebAppExtensionAnswer("I can't use Google Drive because required Gmail settings are off. Turn on these settings to continue.") {
+		t.Fatal("Gemini settings-off answer must be detected")
+	}
 	if geminiWebAppExtensionAnswer("Here is the list of files.") {
 		t.Fatal("ordinary answer flagged as app extension")
 	}

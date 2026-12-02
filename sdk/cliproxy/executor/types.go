@@ -23,6 +23,14 @@ const ComboFailoverMetadataKey = "combo_failover"
 // credentials are all in cooldown.
 const ComboSkipCooldownMetadataKey = "combo_skip_cooldown"
 
+// ComboCredentialStrategyMetadataKey overrides routing.strategy for this request's account pick
+// (round-robin, fill-first, most-quota, weighted); set from the combo's credential_strategy.
+const ComboCredentialStrategyMetadataKey = "combo_credential_strategy"
+
+// ComboStallFailoverMetadataKey enables agentic-stall failover for a combo request: a tool turn
+// answered with a short summary and no tool call fails over to the next member.
+const ComboStallFailoverMetadataKey = "combo_stall_failover"
+
 // DisallowFreeAuthMetadataKey instructs auth selection to skip known free-tier credentials.
 const DisallowFreeAuthMetadataKey = "disallow_free_auth"
 

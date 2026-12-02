@@ -44,7 +44,11 @@ func TestLauncherRoutes(t *testing.T) {
 	if rr = get("/launcher/phoenix-linux-amd64", "x"); rr.Code != http.StatusOK || rr.Body.String() != "bin" {
 		t.Fatalf("binary = %d %q", rr.Code, rr.Body.String())
 	}
-	for _, path := range []string{"/launcher/phoenix-darwin-arm64", "/launcher/..%2Fmanagement.html", "/launcher/phoenix-windows-amd64", "/launcher/phoenix-linux-amd64.exe"} {
+	// sha256("bin")
+	if rr = get("/launcher/phoenix-linux-amd64.sha256", "x"); rr.Code != http.StatusOK || rr.Body.String() != "51a1f05af85e342e3c849b47d387086476282d5f50dc240c19216d6edfb1eb5a" {
+		t.Fatalf("checksum = %d %q", rr.Code, rr.Body.String())
+	}
+	for _, path := range []string{"/launcher/phoenix-darwin-arm64", "/launcher/phoenix-darwin-arm64.sha256", "/launcher/..%2Fmanagement.html", "/launcher/phoenix-windows-amd64", "/launcher/phoenix-linux-amd64.exe"} {
 		if rr = get(path, "x"); rr.Code != http.StatusNotFound {
 			t.Fatalf("%s status = %d", path, rr.Code)
 		}

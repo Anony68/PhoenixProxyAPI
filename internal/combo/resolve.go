@@ -184,6 +184,16 @@ func (r *Resolver) DryRun(ctx context.Context, id string) (Resolved, error) {
 	}, nil
 }
 
+// renameState keeps sticky and round-robin progress when a combo id changes.
+func (r *Resolver) renameState(oldID, newID string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if st, ok := r.states[oldID]; ok {
+		delete(r.states, oldID)
+		r.states[newID] = st
+	}
+}
+
 func (r *Resolver) stateFor(id string) *PickState {
 	r.mu.Lock()
 	defer r.mu.Unlock()

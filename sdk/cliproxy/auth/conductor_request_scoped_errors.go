@@ -254,3 +254,13 @@ func applyRequestScopedActionToResult(action string, okAction bool, result *Resu
 func isRequestScopedStop(action string, okAction bool) bool {
 	return okAction && (action == RequestScopedActionStop || action == RequestScopedActionStopAndCooldown)
 }
+
+// isTerminalRequestStopError reports whether err must end request retries and
+// credential failover at once: an explicit request-stop error or a preserved
+// terminal upstream response.
+func isTerminalRequestStopError(err error) bool {
+	if err == nil {
+		return false
+	}
+	return isRequestStopError(err) || isRequestTerminatedError(err)
+}

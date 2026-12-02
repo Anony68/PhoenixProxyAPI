@@ -90,6 +90,33 @@ func TestComboCooldownMemberFilter(t *testing.T) {
 	}
 }
 
+func TestComboSkipsMemberWithDisabledPinnedCredential(t *testing.T) {
+	ctx := context.Background()
+	manager := NewManager(nil, &FillFirstSelector{}, nil)
+	manager.RegisterExecutor(&customStreamMockExecutor{identifier: "codex"})
+	registerComboTestAuth(t, manager, "disabled-pinned", "dis-model")
+	registerComboTestAuth(t, manager, "disabled-fallback", "dis-fallback")
+	setupComboTestService(t, "disabled-pool", combo.Options{SkipCooldown: true},
+		combo.Member{Model: "dis-model", Credential: "disabled-pinned"}, combo.Member{Model: "dis-fallback"})
+	svc := combo.Current()
+	svc.Resolver().SetMemberFilter(manager.ComboMemberFilter())
+	auth, ok := manager.GetByID("disabled-pinned")
+	if !ok {
+		t.Fatal("auth not registered")
+	}
+	auth.Status = StatusDisabled
+	if _, err := manager.Update(ctx, auth); err != nil {
+		t.Fatal(err)
+	}
+	if manager.hasAvailableAuthForMember(ctx, combo.Member{Model: "dis-model", Credential: "disabled-pinned"}) {
+		t.Fatal("a member pinned to a disabled credential must count as unavailable")
+	}
+	selected, ok, err := svc.Resolve(ctx, "disabled-pool")
+	if err != nil || !ok || selected.Model != "dis-fallback" {
+		t.Fatalf("resolver picked %+v; ok=%v err=%v, want dis-fallback", selected, ok, err)
+	}
+}
+
 func TestComboSkipsPinnedCredentialAfterSiblingModelExhaustsQuota(t *testing.T) {
 	withQuotaCooldownEnabled(t)
 	ctx := context.Background()

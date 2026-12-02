@@ -49,8 +49,9 @@ func NewProxyAwareHTTPClient(ctx context.Context, cfg *config.Config, auth *clip
 			httpClient.Transport = transport
 			return httpClient
 		}
-		// If proxy setup failed, log and fall through to context RoundTripper
-		log.Debugf("failed to setup proxy from URL: %s, falling back to context transport", proxyutil.Redact(proxyURL))
+		// Fail closed: a direct fallback would send the request from the host IP.
+		httpClient.Transport = unusableProxyRoundTripper{proxyURL: proxyURL}
+		return httpClient
 	}
 
 	// Priority 3: Use RoundTripper from context (typically from RoundTripperFor)
@@ -460,8 +461,7 @@ func authMetadataString(metadata map[string]any, key string) string {
 // must bypass the shared cache (zero/negative pool bounds or a fenced config
 // generation). It uses the kind's own builder so an unpooled uTLS transport keeps
 // its TLS fingerprint. DisableKeepAlives is always set: no cache owns this transport,
-// so any connection left in its idle list would survive until an idle timer fires (or
-// forever on a transport built with IdleConnTimeout=0, such as the Claude Code one).
+// so any connection left in its idle list would survive until an idle timer fires.
 func unpooledTransport(build func() (*http.Transport, error)) *http.Transport {
 	tr, errBuild := build()
 	if errBuild != nil {
@@ -543,10 +543,16 @@ func NewDevinHTTPClient(ctx context.Context, cfg *config.Config, auth *cliproxya
 
 	proxyURL := effectiveProxyURL(ctx, cfg, auth)
 
+	if proxyURL != "" && proxyUnusable(proxyURL) {
+		return &http.Client{Transport: unusableProxyRoundTripper{proxyURL: proxyURL}, Timeout: timeout}
+	}
 	tr, err := devinTransportCache.Get(proxyURL, func() (*http.Transport, error) {
 		var base *http.Transport
 		if proxyURL != "" {
 			base = buildProxyTransport(proxyURL)
+			if base == nil {
+				return nil, fmt.Errorf("proxy %s is unusable", proxyutil.Redact(proxyURL))
+			}
 		}
 		if base == nil {
 			if dt, ok := http.DefaultTransport.(*http.Transport); ok {
@@ -559,6 +565,9 @@ func NewDevinHTTPClient(ctx context.Context, cfg *config.Config, auth *cliproxya
 		return base, nil
 	})
 	if err != nil || tr == nil {
+		if proxyURL != "" {
+			return &http.Client{Transport: unusableProxyRoundTripper{proxyURL: proxyURL}, Timeout: timeout}
+		}
 		tr = &http.Transport{DisableCompression: true}
 	}
 
@@ -609,4 +618,24 @@ func buildProxyTransport(proxyURL string) *http.Transport {
 		return nil
 	}
 	return transport
+}
+
+// proxyUnusable reports a configured proxy setting that cannot be parsed. "direct" and
+// "none" are a deliberate choice and stay usable.
+func proxyUnusable(proxyURL string) bool {
+	_, errParse := proxyutil.Parse(proxyURL)
+	return errParse != nil
+}
+
+// unusableProxyRoundTripper fails every request whose configured proxy cannot be built,
+// so the request never falls back to a direct connection that exposes the host IP.
+type unusableProxyRoundTripper struct {
+	proxyURL string
+}
+
+func (rt unusableProxyRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req != nil && req.Body != nil {
+		_ = req.Body.Close()
+	}
+	return nil, fmt.Errorf("configured proxy %s is unusable, refusing direct connection", proxyutil.Redact(rt.proxyURL))
 }

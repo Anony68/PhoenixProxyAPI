@@ -197,9 +197,9 @@ func (s *FileTokenStore) List(ctx context.Context) ([]*cliproxyauth.Auth, error)
 			return walkErr
 		}
 		if d.IsDir() {
-			// ChatGPT Web and Gemini Web keep browser profiles and the helper's node_modules here; their
-			// JSON files (package.json, extension manifests) are not credentials.
-			if filepath.Dir(path) == filepath.Clean(dir) && (d.Name() == chatgptweb.Provider || d.Name() == geminiweb.Provider) {
+			// ChatGPT Web and Gemini Web keep browser profiles and the helper's node_modules here, and
+			// cache/ holds runtime caches such as cursor-agent-cli-version.json; none are credentials.
+			if filepath.Dir(path) == filepath.Clean(dir) && (d.Name() == chatgptweb.Provider || d.Name() == geminiweb.Provider || d.Name() == "cache") {
 				return filepath.SkipDir
 			}
 			return nil

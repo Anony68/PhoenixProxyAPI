@@ -42,6 +42,7 @@ func (s *Server) registerManagementV8Routes() {
 	v8.GET("/observability/usage/api-keys", s.mgmt.GetAPIKeyUsage)
 	v8.GET("/observability/usage/queue", s.mgmt.GetUsageQueue)
 	v8.GET("/observability/usage/analytics", s.mgmt.GetUsageAnalytics)
+	v8.GET("/observability/headroom/stats", s.mgmt.GetHeadroomStats)
 	v8.GET("/observability/usage/events", s.mgmt.ListUsageEvents)
 	v8.DELETE("/observability/usage/events", s.mgmt.ClearUsageEvents)
 	v8.GET("/observability/quota/history", s.mgmt.GetQuotaHistory)

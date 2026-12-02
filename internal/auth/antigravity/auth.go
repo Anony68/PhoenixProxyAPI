@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -34,6 +35,7 @@ type userInfo struct {
 type HTTPStatusError struct {
 	StatusCodeValue int
 	Message         string
+	RetryAfterValue *time.Duration
 }
 
 func (e *HTTPStatusError) Error() string {
@@ -41,6 +43,42 @@ func (e *HTTPStatusError) Error() string {
 		return ""
 	}
 	return e.Message
+}
+
+// RetryAfter exposes the upstream Retry-After hint so the conductor can record
+// the provider-supplied recovery deadline on the result.
+func (e *HTTPStatusError) RetryAfter() *time.Duration {
+	if e == nil {
+		return nil
+	}
+	return e.RetryAfterValue
+}
+
+// retryAfterFromHeaders parses the Retry-After header in delta-seconds or
+// HTTP-date form, returning nil when it is absent or unparsable.
+func retryAfterFromHeaders(header http.Header) *time.Duration {
+	if len(header) == 0 {
+		return nil
+	}
+	raw := strings.TrimSpace(header.Get("Retry-After"))
+	if raw == "" {
+		return nil
+	}
+	if seconds, errParse := strconv.Atoi(raw); errParse == nil {
+		if seconds < 0 {
+			return nil
+		}
+		d := time.Duration(seconds) * time.Second
+		return &d
+	}
+	if when, errParse := http.ParseTime(raw); errParse == nil {
+		d := time.Until(when)
+		if d <= 0 {
+			return nil
+		}
+		return &d
+	}
+	return nil
 }
 
 func (e *HTTPStatusError) StatusCode() int {
@@ -285,6 +323,7 @@ func (o *AntigravityAuth) FetchProjectID(ctx context.Context, accessToken string
 		return "", &HTTPStatusError{
 			StatusCodeValue: resp.StatusCode,
 			Message:         fmt.Sprintf("request failed with status %d: %s", resp.StatusCode, strings.TrimSpace(string(bodyBytes))),
+			RetryAfterValue: retryAfterFromHeaders(resp.Header),
 		}
 	}
 
@@ -398,6 +437,7 @@ func (o *AntigravityAuth) OnboardUser(ctx context.Context, accessToken, tierID s
 		return "", &HTTPStatusError{
 			StatusCodeValue: resp.StatusCode,
 			Message:         fmt.Sprintf("http %d: %s", resp.StatusCode, responseErr),
+			RetryAfterValue: retryAfterFromHeaders(resp.Header),
 		}
 	}
 

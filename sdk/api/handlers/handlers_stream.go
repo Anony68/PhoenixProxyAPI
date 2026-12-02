@@ -384,6 +384,12 @@ func (h *BaseAPIHandler) executeStreamWithAuthManagerFormats(ctx context.Context
 		if comboResolved.Options.SkipCooldown {
 			reqMeta[coreexecutor.ComboSkipCooldownMetadataKey] = true
 		}
+		if s := comboResolved.Options.CredentialStrategy; s != "" {
+			reqMeta[coreexecutor.ComboCredentialStrategyMetadataKey] = s
+		}
+		if comboResolved.Options.StallFailover {
+			reqMeta[coreexecutor.ComboStallFailoverMetadataKey] = true
+		}
 	}
 	if errMsg := h.pinChatGPTWebFileOwner(ctx, reqMeta, providers, rawJSON); errMsg != nil {
 		errChan := make(chan *interfaces.ErrorMessage, 1)

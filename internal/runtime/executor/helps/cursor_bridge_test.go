@@ -140,3 +140,40 @@ func TestBridgeCursorBuiltinToolReadRange(t *testing.T) {
 		t.Fatalf("range-less schema must not bridge a ranged read, got %+v", call)
 	}
 }
+
+func TestBridgeCursorBuiltinToolShellWithTimeouts(t *testing.T) {
+	tools := []CursorBridgeTool{
+		bridgeTool(t, "Bash", `{"type":"object","properties":{"command":{"type":"string"},"timeout":{"type":"number"},"description":{"type":"string"}},"required":["command"]}`),
+	}
+	ev := &CursorExecEvent{Variant: CursorExecShellStream, Command: "ls -la", Timeout: 30000, HardTimeout: 86400000}
+	call := BridgeCursorBuiltinTool(ev, tools, "")
+	if call == nil || call.ToolName != "Bash" {
+		t.Fatalf("call = %+v", call)
+	}
+	var args map[string]any
+	_ = json.Unmarshal([]byte(call.Arguments), &args)
+	if args["command"] != "ls -la" || args["timeout"] != float64(30000) {
+		t.Fatalf("args = %v", args)
+	}
+}
+
+func TestBridgeCursorBuiltinToolGrepAcceptsLengthBoundedPattern(t *testing.T) {
+	tools := []CursorBridgeTool{
+		bridgeTool(t, "grep", `{"type":"object","properties":{"pattern":{"type":"string","minLength":1,"maxLength":200},"path":{"type":"string","minLength":1}},"required":["pattern"]}`),
+	}
+	call := BridgeCursorBuiltinTool(&CursorExecEvent{Variant: CursorExecGrep, Pattern: "foo", Path: "/src"}, tools, "")
+	if call == nil || call.ToolName != "grep" {
+		t.Fatalf("call = %+v, want grep bridge", call)
+	}
+	var args map[string]any
+	_ = json.Unmarshal([]byte(call.Arguments), &args)
+	if args["pattern"] != "foo" || args["path"] != "/src" {
+		t.Fatalf("args = %v", args)
+	}
+	tooLong := []CursorBridgeTool{
+		bridgeTool(t, "grep", `{"type":"object","properties":{"pattern":{"type":"string","maxLength":2}},"required":["pattern"]}`),
+	}
+	if call := BridgeCursorBuiltinTool(&CursorExecEvent{Variant: CursorExecGrep, Pattern: "foo"}, tooLong, ""); call != nil {
+		t.Fatalf("call = %+v, want nil for a pattern over maxLength", call)
+	}
+}

@@ -416,3 +416,30 @@ func TestGeminiWebPlainPromptHasNoAppsRule(t *testing.T) {
 		t.Fatalf("prompts=%q", fake.prompts)
 	}
 }
+
+func TestGeminiWebRetriesCannedErrorAnswer(t *testing.T) {
+	fake, e := newGeminiWebFake(t,
+		[]string{"Sorry, something", "Sorry, something went wrong. Please try your request again."},
+		[]string{"pong"},
+	)
+	var updates []*cliproxyauth.Auth
+	payload := `{"model":"gemini-web/gemini-3-pro","messages":[{"role":"user","content":"ping"}]}`
+	resp, err := e.Execute(context.Background(), geminiWebTestAuth(t), cliproxyexecutor.Request{Model: "gemini-web/gemini-3-pro", Payload: []byte(payload)}, geminiWebOptions(sdktranslator.FormatOpenAI, &updates))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ojson.GetBytes(resp.Payload, "choices.0.message.content").String(); got != "pong" || len(fake.prompts) != 2 {
+		t.Fatalf("content=%q prompts=%d", got, len(fake.prompts))
+	}
+}
+
+func TestGeminiWebCannedErrorEveryTurnIsBadGateway(t *testing.T) {
+	msg := []string{"Something went wrong."}
+	_, e := newGeminiWebFake(t, msg, msg, msg)
+	var updates []*cliproxyauth.Auth
+	payload := `{"model":"gemini-web/gemini-3-pro","messages":[{"role":"user","content":"ping"}]}`
+	_, err := e.Execute(context.Background(), geminiWebTestAuth(t), cliproxyexecutor.Request{Model: "gemini-web/gemini-3-pro", Payload: []byte(payload)}, geminiWebOptions(sdktranslator.FormatOpenAI, &updates))
+	if err == nil || !strings.Contains(err.Error(), "Something went wrong") {
+		t.Fatalf("err = %v", err)
+	}
+}

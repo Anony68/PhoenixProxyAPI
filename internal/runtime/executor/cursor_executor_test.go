@@ -272,17 +272,20 @@ func TestCursorTurnNativeShellBridgesToClientTool(t *testing.T) {
 	}
 }
 
-func TestCursorTurnShellWithTimeoutStaysRejected(t *testing.T) {
+// Cursor stamps a timeout and a 24h hard timeout on every shell exec; it must still bridge.
+func TestCursorTurnShellWithTimeoutBridges(t *testing.T) {
 	var stream bytes.Buffer
-	stream.Write(helps.CursorConnectFrame(pbMsg(2, pbVarint(1, 2), pbStr(15, "sh"), pbMsg(14, pbStr(1, "sleep 1"), pbVarint(3, 30000)))))
-	stream.Write(helps.CursorConnectFrame(pbMsg(1, pbMsg(1, pbStr(1, "done")), pbMsg(14))))
+	stream.Write(helps.CursorConnectFrame(pbMsg(2, pbVarint(1, 2), pbStr(15, "sh"), pbMsg(14, pbStr(1, "sleep 1"), pbVarint(3, 30000), pbVarint(14, 86400000)))))
 	turn, _ := newBridgeTurn(t)
 	var writes int
 	if err := turn.drive(context.Background(), &stream, func([]byte) error { writes++; return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if writes != 1 || len(turn.toolCalls) != 0 || turn.content.String() != "done" {
-		t.Fatalf("writes=%d calls=%d content=%q", writes, len(turn.toolCalls), turn.content.String())
+	if writes != 0 || len(turn.toolCalls) != 1 || len(turn.pendingBuiltin) != 1 {
+		t.Fatalf("writes=%d calls=%+v held=%d", writes, turn.toolCalls, len(turn.pendingBuiltin))
+	}
+	if c := turn.toolCalls[0]; c.Name != "bash" || !strings.Contains(c.Arguments, `"command":"sleep 1"`) {
+		t.Fatalf("bridged call = %+v", c)
 	}
 }
 
@@ -463,5 +466,18 @@ func TestCursorRetryableTurnOnlyBeforeOutput(t *testing.T) {
 	}
 	if cursorRetryableTurn(newCursorTurn("auto", nil), statusErr{code: 429, msg: "quota"}) {
 		t.Fatal("429 must not retry")
+	}
+}
+
+func TestCursorErrorScopeEntitlementIsModelOnly(t *testing.T) {
+	code, msg := cursorErrorFromJSON([]byte(`{"error":{"code":"unknown","message":"Error","details":[{"type":"aiserver.v1.ErrorDetails","debug":{"details":{"title":"Fable 5 is not included in your weekly usage"}}}]}}`))
+	err := cursorStatusErr(code, msg)
+	if err.code != http.StatusNotFound || err.credentialScoped {
+		t.Fatalf("entitlement err = %+v, want model-only 404", err)
+	}
+	code, msg = cursorErrorFromJSON([]byte(`{"error":{"code":"resource_exhausted","message":"Usage limit reached. It resets in 3 days."}}`))
+	err = cursorStatusErr(code, msg)
+	if err.code != http.StatusTooManyRequests || !err.credentialScoped || err.retryAfter == nil || err.retryAfter.Hours() != 72 {
+		t.Fatalf("usage limit err = %+v, want account-wide 429 with 72h reset", err)
 	}
 }
